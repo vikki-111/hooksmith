@@ -6,3 +6,4 @@ logs/
 *.iml
 .vscode/
 .DS_Store
+SCOPE.md
