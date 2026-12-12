@@ -51,7 +51,7 @@ class EventController {
     public ResponseEntity<Dtos.CreateEventResponse> create(@Valid @RequestBody Dtos.CreateEventRequest request) {
         UUID eventId = UUID.randomUUID();
         String envelope = envelopeOf(eventId, request.type(), request.data());
-        EventService.Ingested ingested = events.ingest(request.type(), envelope);
+        EventService.Ingested ingested = events.ingest(eventId, request.type(), envelope);
         return ResponseEntity.status(HttpStatus.ACCEPTED)
                 .body(new Dtos.CreateEventResponse(ingested.id(), ingested.deliveries()));
     }

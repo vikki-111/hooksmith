@@ -76,9 +76,10 @@ class ClaimIT extends PostgresSupport {
     @Test
     void terminalRowsAreNeverClaimed() {
         UUID eventId = insertEvent("order.shipped", "{}");
-        UUID endpointId = insertEndpoint("http://localhost:9000/good");
-        insertDelivery(eventId, endpointId, "delivered", 1, null, null);
-        insertDelivery(eventId, endpointId, "dead", 5, null, null);
+        UUID endpointA = insertEndpoint("http://localhost:9000/delivered");
+        UUID endpointB = insertEndpoint("http://localhost:9000/dead");
+        insertDelivery(eventId, endpointA, "delivered", 1, null, null);
+        insertDelivery(eventId, endpointB, "dead", 5, null, null);
 
         assertThat(new DeliveryRepository(jdbc()).claim(5)).isEmpty();
     }

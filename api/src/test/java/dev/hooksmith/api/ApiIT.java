@@ -103,6 +103,22 @@ class ApiIT extends ApiIntegrationSupport {
     }
 
     @Test
+    void envelopeIdMatchesTheEventIdReceiversDeduplicateOn() throws Exception {
+        String eventBody = mvc.perform(post("/events")
+                        .contentType("application/json")
+                        .content("{\"type\":\"order.shipped\",\"data\":{}}"))
+                .andReturn().getResponse().getContentAsString();
+        String eventId = eventBody.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        String payload = jdbc.sql("SELECT payload FROM events WHERE id = ?::uuid")
+                .param(eventId).query(String.class).single();
+
+        // The body id is what a receiver deduplicates on, and it is signed. It must be the
+        // same value the API returns and the worker sends in X-Hooksmith-Event-Id.
+        assertThat(payload).contains("\"id\":\"" + eventId + "\"");
+    }
+
+    @Test
     void oversizedPayloadIsRejected() throws Exception {
         String big = "x".repeat(70_000);
         mvc.perform(post("/events")

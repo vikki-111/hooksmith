@@ -23,13 +23,12 @@ public class EventService {
     }
 
     @Transactional
-    public Ingested ingest(String type, String envelopePayload) {
+    public Ingested ingest(UUID eventId, String type, String envelopePayload) {
         int bytes = envelopePayload.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
         if (bytes > MAX_PAYLOAD_BYTES) {
             throw new IllegalArgumentException("payload exceeds " + MAX_PAYLOAD_BYTES + " bytes");
         }
 
-        UUID eventId = UUID.randomUUID();
         Instant now = Instant.now();
         repository.insertEvent(eventId, type, envelopePayload, now);
 
