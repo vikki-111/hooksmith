@@ -17,7 +17,6 @@ done
 
 # A fixed development key. Not a secret; the API refuses to start without one.
 export HOOKSMITH_SECRET_KEY="${HOOKSMITH_SECRET_KEY:-$(head -c 32 /dev/urandom | base64)}"
-export HOOKSMITH_DEMO_SECRET="${HOOKSMITH_DEMO_SECRET:-whsec_demo_secret}"
 mkdir -p logs
 
 cleanup() {
@@ -43,7 +42,7 @@ echo "[demo] building"
 mvn -q -DskipTests package
 
 echo "[demo] starting receiver"
-HOOKSMITH_DEMO_SECRET="$HOOKSMITH_DEMO_SECRET" python3 demo/receiver.py > logs/receiver.log 2>&1 &
+python3 demo/receiver.py > logs/receiver.log 2>&1 &
 RECEIVER_PID=$!
 
 echo "[demo] starting api"

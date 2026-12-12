@@ -5,7 +5,12 @@ Endpoints:
   /good       always 200
   /flaky      500 twice, then 200
   /graveyard  always 500
-  /verify     always 200, verifies timestamp + signature against the shared secret
+  /verify     always 200 after verification
+
+Control:
+  POST /_secrets   {"path":"/good","secret":"whsec_..."}  register a signing secret
+  GET  /_stats     counters and recently seen deliveries
+  GET  /_reset     clear counters
 """
 import hashlib
 import hmac
@@ -15,16 +20,17 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-SECRET = os.environ.get("HOOKSMITH_DEMO_SECRET", "")
 TOLERANCE_SECONDS = 300
 attempts = {}
 seen_events = []
+secrets = {}
 MAX_BODY = 1_000_000
 
 
-def verify(timestamp_header, signature_header, body):
-    if not SECRET:
-        return True, "no secret configured"
+def verify(path, timestamp_header, signature_header, body):
+    secret = secrets.get(path)
+    if secret is None:
+        return False, "no secret registered for this path"
     try:
         ts = int(timestamp_header)
     except (TypeError, ValueError):
@@ -33,11 +39,11 @@ def verify(timestamp_header, signature_header, body):
     if abs(now - ts) > TOLERANCE_SECONDS:
         return False, "timestamp outside window"
     expected = "v1=" + hmac.new(
-        SECRET.encode(), str(ts).encode() + b"." + body, hashlib.sha256
+        secret.encode(), str(ts).encode() + b"." + body, hashlib.sha256
     ).hexdigest()
     if not signature_header:
         return False, "missing signature"
-    if signature_header != expected:
+    if not hmac.compare_digest(signature_header, expected):
         return False, "signature mismatch"
     return True, "ok"
 
@@ -49,31 +55,47 @@ class Handler(BaseHTTPRequestHandler):
         sys.stdout.write("[receiver] " + (fmt % args) + "\n")
         sys.stdout.flush()
 
+    def _respond(self, status, payload=None):
+        data = json.dumps(payload).encode() if payload is not None else b""
+        self.send_response(status)
+        if payload is not None:
+            self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if data:
+            self.wfile.write(data)
+
     def do_POST(self):
+        path = self.path.split("?")[0]
         length = int(self.headers.get("Content-Length", "0"))
         if length > MAX_BODY:
-            self.send_response(413)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+            self._respond(413)
             return
         body = self.rfile.read(length) if length else b""
+
+        if path == "/_secrets":
+            try:
+                doc = json.loads(body)
+                secrets[doc["path"]] = doc["secret"]
+            except (ValueError, KeyError):
+                self._respond(400, {"error": "expected {path, secret}"})
+                return
+            self._respond(204)
+            return
 
         event_id = self.headers.get("X-Hooksmith-Event-Id")
         delivery_id = self.headers.get("X-Hooksmith-Delivery-Id")
         timestamp = self.headers.get("X-Hooksmith-Timestamp")
         signature = self.headers.get("X-Hooksmith-Signature")
 
-        ok, why = verify(timestamp, signature, body)
+        ok, why = verify(path, timestamp, signature, body)
         if not ok:
             sys.stdout.write(
-                f"[receiver] REJECT {self.path} delivery={delivery_id} reason={why}\n"
+                f"[receiver] REJECT {path} delivery={delivery_id} reason={why}\n"
             )
-            self.send_response(401)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+            self._respond(401)
             return
 
-        path = self.path.split("?")[0]
         n = attempts.get(path, 0) + 1
         attempts[path] = n
         seen_events.append({"event_id": event_id, "delivery_id": delivery_id, "path": path})
@@ -94,25 +116,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/_stats":
-            payload = json.dumps(
-                {"attempts": attempts, "seen": len(seen_events), "events": seen_events[-20:]}
-            ).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
+            self._respond(200, {
+                "attempts": attempts,
+                "seen": len(seen_events),
+                "events": seen_events[-20:],
+                "secrets_registered": sorted(secrets),
+            })
             return
         if self.path == "/_reset":
             attempts.clear()
             seen_events.clear()
-            self.send_response(204)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+            self._respond(204)
             return
-        self.send_response(404)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        self._respond(404)
 
 
 def main():

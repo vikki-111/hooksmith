@@ -62,7 +62,16 @@ def register(url):
     status, body = call("POST", f"{API}/endpoints", {"url": url})
     if status != 201:
         raise SystemExit(f"register failed: {status} {body}")
+    # The receiver verifies independently against the secret the API minted.
+    path = "/" + url.rsplit("/", 1)[-1]
+    tell_receiver(path, body["secret"])
     return body
+
+
+def tell_receiver(path, secret):
+    status, _ = call("POST", f"{RECEIVER}/_secrets", {"path": path, "secret": secret})
+    if status != 204:
+        raise SystemExit(f"receiver rejected secret registration: {status}")
 
 
 def ingest(event_type, data):
@@ -83,8 +92,8 @@ def main():
     # Reset the receiver so the flaky counter starts from zero, as the script assumes.
     try:
         call("GET", f"{RECEIVER}/_reset")
-    except (urllib.error.URLError, ConnectionError):
-        pass
+    except (urllib.error.URLError, ConnectionError) as e:
+        raise SystemExit(f"receiver is not reachable at {RECEIVER}: {e}")
 
     good = register(f"{RECEIVER}/good")
     flaky = register(f"{RECEIVER}/flaky")
