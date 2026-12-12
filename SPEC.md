@@ -491,7 +491,7 @@ hooksmith/
 ```
 
 - Why a `core` module: the signer, backoff math, and secret cipher are shared by the worker and the tests. Duplicating them across modules would let the test copy and the production copy drift, which is the one drift this project cannot afford.
-- Spring JDBC + `JdbcTemplate`, not JPA. The claim is explicit SQL; mapping entities would hide the only interesting query in the system.
+- Spring JDBC's `JdbcClient` (the fluent API over `JdbcTemplate`), not JPA. The claim is explicit SQL; mapping entities would hide the only interesting query in the system.
 - Flyway migrations live in `core`, so both apps see the same schema on the classpath. Both run Flyway at startup; Flyway's Postgres advisory lock makes concurrent migration safe.
 - DTOs are Java records. No Lombok, no MapStruct, no abstraction over the queue. Postgres is the queue; an SQS port would be speculative until the AWS milestone.
 - `docker-compose.yml` runs Postgres only, as specified. It pins `postgres:16` (16.15 is already local; nothing in the design needs 17). `scripts/demo.sh` starts the three JVM/Python processes on the host and traps cleanup.
