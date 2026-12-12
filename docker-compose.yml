@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: hooksmith
+      POSTGRES_USER: hooksmith
+      POSTGRES_PASSWORD: hooksmith
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hooksmith -d hooksmith"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
