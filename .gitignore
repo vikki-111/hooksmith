@@ -7,3 +7,4 @@ logs/
 .vscode/
 .DS_Store
 SCOPE.md
+__pycache__/
