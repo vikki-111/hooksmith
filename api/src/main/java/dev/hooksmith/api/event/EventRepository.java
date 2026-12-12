@@ -21,8 +21,13 @@ public class EventRepository {
 
     public void insertEvent(UUID id, String type, String payload, Instant createdAt) {
         jdbc.sql("INSERT INTO events (id, type, payload, created_at) VALUES (?, ?, ?, ?)")
-                .params(id, type, payload, createdAt)
+                .params(id, type, payload, offset(createdAt))
                 .update();
+    }
+
+    /** Postgres needs an explicit type; Instant has no JDBC mapping the driver will infer. */
+    private static java.time.OffsetDateTime offset(Instant instant) {
+        return java.time.OffsetDateTime.ofInstant(instant, java.time.ZoneOffset.UTC);
     }
 
     public void insertDelivery(UUID id, UUID eventId, UUID endpointId, Instant nextAttemptAt) {
@@ -31,7 +36,7 @@ public class EventRepository {
                                         next_attempt_at, created_at)
                 VALUES (?, ?, ?, 'pending', 0, ?, now())
                 """)
-                .params(id, eventId, endpointId, nextAttemptAt)
+                .params(id, eventId, endpointId, offset(nextAttemptAt))
                 .update();
     }
 
@@ -42,7 +47,7 @@ public class EventRepository {
                         rs.getObject("id", UUID.class),
                         rs.getString("type"),
                         rs.getString("payload"),
-                        rs.getObject("created_at", Instant.class)))
+                        rs.getObject("created_at", java.time.OffsetDateTime.class).toInstant()))
                 .optional()
                 .orElse(null);
     }
@@ -66,11 +71,17 @@ public class EventRepository {
                         rs.getInt("attempt_count"),
                         (Integer) rs.getObject("last_status"),
                         rs.getString("last_error"),
-                        rs.getObject("next_attempt_at", Instant.class),
-                        rs.getObject("claimed_at", Instant.class),
-                        rs.getObject("delivered_at", Instant.class),
-                        rs.getObject("created_at", Instant.class)))
+                        instant(rs, "next_attempt_at"),
+                        instant(rs, "claimed_at"),
+                        instant(rs, "delivered_at"),
+                        instant(rs, "created_at")))
                 .list();
+    }
+
+    /** timestamptz arrives as OffsetDateTime; Instant is what the API returns. */
+    private static Instant instant(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
+        java.time.OffsetDateTime value = rs.getObject(column, java.time.OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
     }
 
     public record EventRow(UUID id, String type, String payload, Instant createdAt) {

@@ -59,7 +59,7 @@ class DeliveryIT extends PostgresSupport {
         handler("/good", 200, Integer.MAX_VALUE);
         UUID id = registerAndFanOut("/good");
 
-        runWorker(new WorkerProperties(1, 5, 100, 1_000, 2_000, 7_000, 20_000, 500, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 100, 1_000, 2_000, 7_000, 20_000, 500, 5_000));
 
         assertThat(counts.get("/good").get()).isEqualTo(1);
         Map<String, Object> row = row(id);
@@ -74,7 +74,7 @@ class DeliveryIT extends PostgresSupport {
         handler("/flaky", 500, 2);
         UUID id = registerAndFanOut("/flaky");
 
-        runWorker(new WorkerProperties(1, 5, 50, 200, 2_000, 7_000, 20_000, 50, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 50, 200, 2_000, 7_000, 20_000, 50, 5_000));
 
         assertThat(counts.get("/flaky").get()).isEqualTo(3);
         Map<String, Object> row = row(id);
@@ -88,7 +88,7 @@ class DeliveryIT extends PostgresSupport {
         handler("/graveyard", 500, Integer.MAX_VALUE);
         UUID id = registerAndFanOut("/graveyard");
 
-        runWorker(new WorkerProperties(1, 5, 10, 30, 2_000, 7_000, 20_000, 20, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 10, 30, 2_000, 7_000, 20_000, 20, 5_000));
 
         assertThat(counts.get("/graveyard").get()).isEqualTo(5);
         Map<String, Object> row = row(id);
@@ -97,7 +97,7 @@ class DeliveryIT extends PostgresSupport {
         assertThat(row.get("next_attempt_at")).isNull();
 
         // Nothing else may be sent once terminal.
-        runWorker(new WorkerProperties(1, 5, 10, 30, 2_000, 7_000, 20_000, 20, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 10, 30, 2_000, 7_000, 20_000, 20, 5_000));
         assertThat(counts.get("/graveyard").get()).isEqualTo(5);
     }
 
@@ -114,11 +114,11 @@ class DeliveryIT extends PostgresSupport {
                 .update();
         UUID id = insertDelivery(eventId, endpointId, "pending", 0, Instant.now().minusSeconds(1), null);
 
-        runWorker(new WorkerProperties(1, 3, 10, 30, 2_000, 2_000, 20_000, 20, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 3, 10, 30, 2_000, 2_000, 20_000, 20, 5_000));
 
         Map<String, Object> row = row(id);
-        assertThat(row.get("status")).isEqualTo("pending");
-        assertThat(row.get("attempt_count")).isEqualTo(1);
+        assertThat(row.get("status")).isEqualTo("dead");
+        assertThat(row.get("attempt_count")).isEqualTo(3);
         assertThat(row.get("last_status")).isNull();
         assertThat((String) row.get("last_error")).contains("ConnectException");
     }
@@ -144,7 +144,7 @@ class DeliveryIT extends PostgresSupport {
         });
         UUID id = registerAndFanOut("/verify");
 
-        runWorker(new WorkerProperties(1, 5, 100, 1_000, 2_000, 7_000, 20_000, 500, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 100, 1_000, 2_000, 7_000, 20_000, 500, 5_000));
 
         assertThat(verified.get()).isEqualTo(1);
         assertThat(row(id).get("status")).isEqualTo("delivered");
@@ -165,11 +165,11 @@ class DeliveryIT extends PostgresSupport {
         });
         UUID id = registerAndFanOut("/hang");
 
-        runWorker(new WorkerProperties(1, 3, 10, 30, 2_000, 300, 20_000, 20, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 2, 10, 30, 2_000, 300, 20_000, 20, 5_000));
 
         Map<String, Object> row = row(id);
-        assertThat(row.get("status")).isEqualTo("pending");
-        assertThat(row.get("attempt_count")).isEqualTo(1);
+        assertThat(row.get("status")).isEqualTo("dead");
+        assertThat(row.get("attempt_count")).isEqualTo(2);
         assertThat(row.get("last_status")).isNull();
         assertThat((String) row.get("last_error")).containsAnyOf("HttpTimeoutException", "Timeout");
     }
@@ -195,8 +195,8 @@ class DeliveryIT extends PostgresSupport {
         return insertDelivery(eventId, endpointId, "pending", 0, Instant.now().minusSeconds(1), null);
     }
 
-    /** Runs the worker until the row is terminal or no due work remains, with a hard timeout. */
-    private void runWorker(WorkerProperties properties) {
+    /** Runs the worker until the row is terminal, tolerating backoff gaps. */
+    private void runWorkerUntilTerminal(UUID deliveryId, WorkerProperties properties) {
         worker = new DeliveryWorker(new DeliveryRepository(jdbc()), new DeliverySender(
                 java.net.http.HttpClient.newBuilder()
                         .connectTimeout(Duration.ofMillis(properties.connectTimeoutMs()))
@@ -208,10 +208,10 @@ class DeliveryIT extends PostgresSupport {
                         properties.maxAttempts(), ThreadLocalRandom.current()),
                 properties);
 
-        long deadline = System.currentTimeMillis() + 15_000;
+        long deadline = System.currentTimeMillis() + 30_000;
         while (System.currentTimeMillis() < deadline) {
             worker.poll();
-            if (noDueWork()) {
+            if (terminal(deliveryId)) {
                 return;
             }
             try {
@@ -221,17 +221,13 @@ class DeliveryIT extends PostgresSupport {
                 return;
             }
         }
-        throw new AssertionError("worker did not finish within the timeout");
+        throw new AssertionError("delivery did not reach a terminal state: " + row(deliveryId));
     }
 
-    private boolean noDueWork() {
-        Integer due = jdbc().sql("""
-                SELECT count(*) FROM deliveries
-                WHERE status = 'pending' AND next_attempt_at <= now()
-                """).query(Integer.class).single();
-        Integer inFlight = jdbc().sql("SELECT count(*) FROM deliveries WHERE status = 'sending'")
-                .query(Integer.class).single();
-        return due == 0 && inFlight == 0;
+    private boolean terminal(UUID deliveryId) {
+        String status = jdbc().sql("SELECT status FROM deliveries WHERE id = ?")
+                .param(deliveryId).query(String.class).single();
+        return status.equals("delivered") || status.equals("dead");
     }
 
     private Map<String, Object> row(UUID id) {

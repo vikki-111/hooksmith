@@ -63,7 +63,9 @@ public abstract class PostgresSupport {
                                         next_attempt_at, claimed_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(id, eventId, endpointId, status, attemptCount, nextAttemptAt, claimedAt)
+                .params(id, eventId, endpointId, status, attemptCount,
+                        nextAttemptAt == null ? null : java.time.OffsetDateTime.ofInstant(nextAttemptAt, java.time.ZoneOffset.UTC),
+                        claimedAt == null ? null : java.time.OffsetDateTime.ofInstant(claimedAt, java.time.ZoneOffset.UTC))
                 .update();
         return id;
     }

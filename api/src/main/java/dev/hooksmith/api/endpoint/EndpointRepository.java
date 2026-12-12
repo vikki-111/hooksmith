@@ -24,7 +24,7 @@ public class EndpointRepository {
 
     public Endpoint insert(UUID id, String url, String secretEnc, Instant createdAt) {
         jdbc.sql("INSERT INTO endpoints (id, url, secret_enc, created_at) VALUES (?, ?, ?, ?)")
-                .params(id, url, secretEnc, createdAt)
+                .params(id, url, secretEnc, java.time.OffsetDateTime.ofInstant(createdAt, java.time.ZoneOffset.UTC))
                 .update();
         return new Endpoint(id, url, secretEnc, createdAt);
     }
