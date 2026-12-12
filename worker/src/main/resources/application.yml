@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: hooksmith-worker
+  datasource:
+    url: ${HOOKSMITH_DB_URL:jdbc:postgresql://localhost:5432/hooksmith}
+    username: ${HOOKSMITH_DB_USER:hooksmith}
+    password: ${HOOKSMITH_DB_PASSWORD:hooksmith}
+  flyway:
+    locations: classpath:db/migration
+    validate-on-migrate: true
+  main:
+    web-application-type: none
+
+hooksmith:
+  secret-key: ${HOOKSMITH_SECRET_KEY}
+  worker:
+    pool-size: ${HOOKSMITH_WORKER_POOL:8}
+    max-attempts: ${HOOKSMITH_MAX_ATTEMPTS:5}
+    backoff-base-ms: ${HOOKSMITH_BACKOFF_BASE_MS:2000}
+    backoff-cap-ms: ${HOOKSMITH_BACKOFF_CAP_MS:60000}
+    connect-timeout-ms: ${HOOKSMITH_CONNECT_TIMEOUT_MS:2000}
+    request-timeout-ms: ${HOOKSMITH_REQUEST_TIMEOUT_MS:7000}
+    lease-ms: ${HOOKSMITH_LEASE_MS:20000}
+    poll-ms: ${HOOKSMITH_POLL_MS:500}
+    reclaim-ms: ${HOOKSMITH_RECLAIM_MS:5000}
+
+logging:
+  level:
+    dev.hooksmith: INFO
