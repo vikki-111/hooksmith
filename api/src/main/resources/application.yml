@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: hooksmith-api
+  datasource:
+    url: ${HOOKSMITH_DB_URL:jdbc:postgresql://localhost:5432/hooksmith}
+    username: ${HOOKSMITH_DB_USER:hooksmith}
+    password: ${HOOKSMITH_DB_PASSWORD:hooksmith}
+  flyway:
+    locations: classpath:db/migration
+    validate-on-migrate: true
+
+hooksmith:
+  secret-key: ${HOOKSMITH_SECRET_KEY}
+
+server:
+  port: ${HOOKSMITH_API_PORT:8080}
+
+logging:
+  level:
+    dev.hooksmith: INFO
