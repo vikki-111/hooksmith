@@ -15,7 +15,7 @@ public abstract class ApiIntegrationSupport {
     protected static final PostgreSQLContainer POSTGRES;
 
     static {
-        POSTGRES = new PostgreSQLContainer("postgres:16")
+        POSTGRES = new PostgreSQLContainer("postgres:16.15")
                 .withDatabaseName("hooksmith")
                 .withUsername("hooksmith")
                 .withPassword("hooksmith");
