@@ -24,6 +24,16 @@ class BackoffTest {
     }
 
     @Test
+    void delayNeverExceedsTheCap() {
+        Backoff capped = new Backoff(Duration.ofSeconds(40), CAP, MAX_ATTEMPTS, ThreadLocalRandom.current());
+        for (int i = 0; i < 10_000; i++) {
+            assertThat(capped.delayAfter(2)).isLessThanOrEqualTo(CAP);
+        }
+        assertThat(capped.nominalMillis(2)).isEqualTo(60_000);
+        assertThat(capped.nominalMillis(3)).isEqualTo(60_000);
+    }
+
+    @Test
     void jitterActuallyVaries() {
         long first = backoff.delayAfter(1).toMillis();
         boolean sawDifferent = false;

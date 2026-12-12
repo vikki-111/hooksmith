@@ -45,6 +45,9 @@ public final class Backoff {
         }
         long nominalMs = nominalMillis(attemptFailed);
         long upperMs = Math.min(cap.toMillis(), nominalMs * 2);
+        if (upperMs <= nominalMs) {
+            return Duration.ofMillis(nominalMs);
+        }
         long delayMs = nominalMs + random.nextLong(upperMs - nominalMs);
         return Duration.ofMillis(delayMs);
     }
