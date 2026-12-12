@@ -39,4 +39,28 @@ class SignatureTest {
         assertThat(HmacSigner.verify(SECRET, TIMESTAMP + 1, BODY, EXPECTED)).isFalse();
         assertThat(HmacSigner.verify(SECRET, TIMESTAMP, "{}".getBytes(UTF_8), EXPECTED)).isFalse();
     }
+
+    @Test
+    void verifyRejectsUppercaseHex() {
+        String uppercase = "v1=" + EXPECTED.substring(3).toUpperCase();
+
+        assertThat(HmacSigner.verify(SECRET, TIMESTAMP, BODY, uppercase)).isFalse();
+    }
+
+    @Test
+    void verifyRejectsMalformedOrMissingHeaders() {
+        assertThat(HmacSigner.verify(SECRET, TIMESTAMP, BODY, null)).isFalse();
+        assertThat(HmacSigner.verify(SECRET, TIMESTAMP, BODY, "")).isFalse();
+        assertThat(HmacSigner.verify(SECRET, TIMESTAMP, BODY, "v1=")).isFalse();
+        assertThat(HmacSigner.verify(SECRET, TIMESTAMP, BODY, "v1=zz")).isFalse();
+        assertThat(HmacSigner.verify(SECRET, TIMESTAMP, BODY, "v2=" + EXPECTED.substring(3))).isFalse();
+        assertThat(HmacSigner.verify(SECRET, TIMESTAMP, BODY, EXPECTED + "00")).isFalse();
+    }
+
+    @Test
+    void signedHeaderIsExactlySixtySevenChars() {
+        String header = HmacSigner.sign(SECRET, TIMESTAMP, BODY);
+
+        assertThat(header).hasSize(3 + 64).startsWith("v1=");
+    }
 }

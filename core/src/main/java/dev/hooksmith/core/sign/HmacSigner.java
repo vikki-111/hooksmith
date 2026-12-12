@@ -36,9 +36,13 @@ public final class HmacSigner {
         if (signatureHeader == null || !signatureHeader.startsWith(PREFIX)) {
             return false;
         }
+        String hex = signatureHeader.substring(PREFIX.length());
+        if (!isLowercaseHex(hex)) {
+            return false;
+        }
         byte[] provided;
         try {
-            provided = HexFormat.of().parseHex(signatureHeader.substring(PREFIX.length()));
+            provided = HexFormat.of().parseHex(hex);
         } catch (IllegalArgumentException e) {
             return false;
         }
@@ -46,6 +50,19 @@ public final class HmacSigner {
             return false;
         }
         return MessageDigest.isEqual(hmac(secret, timestamp, body), provided);
+    }
+
+    private static boolean isLowercaseHex(String s) {
+        if (s.length() != SIGNATURE_BYTES * 2) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static byte[] hmac(String secret, long timestamp, byte[] body) {
