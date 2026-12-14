@@ -35,7 +35,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "[demo] starting Postgres"
+echo "[demo] starting Postgres (fresh database)"
+docker compose down -v >/dev/null 2>&1 || true
 docker compose up -d --wait
 
 echo "[demo] building"

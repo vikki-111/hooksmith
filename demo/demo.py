@@ -111,10 +111,15 @@ def main():
     print(f"event B = {event_b['id']} ({event_b['deliveries']} deliveries)")
     detail_b = wait_terminal(event_b["id"])
 
+    # Only judge the endpoints this run registered. A previous run may have left endpoints on
+    # the same URLs, and their deliveries are not this run's business.
+    ours = {good["id"], flaky["id"], graveyard["id"]}
     rows = []
     for detail in (detail_a, detail_b):
         label = "A" if detail is detail_a else "B"
         for d in detail["deliveries"]:
+            if d["endpoint_id"] not in ours:
+                continue
             rows.append((label, d["endpoint_url"].rsplit("/", 1)[-1], d["status"],
                          d["attempt_count"], d["last_status"]))
 
@@ -127,7 +132,10 @@ def main():
         return 0
 
     def find(event, endpoint):
-        return [r for r in rows if r[0] == event and r[1] == endpoint][0]
+        matches = [r for r in rows if r[0] == event and r[1] == endpoint]
+        if not matches:
+            raise SystemExit(f"missing delivery row for {event}/{endpoint}")
+        return matches[0]
 
     failures = []
     checks = [
