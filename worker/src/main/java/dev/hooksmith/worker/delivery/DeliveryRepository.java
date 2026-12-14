@@ -21,12 +21,16 @@ public class DeliveryRepository {
     }
 
     /**
-     * Atomically claims up to {@code limit} due rows. The inner SELECT locks candidates with
-     * SKIP LOCKED, so concurrent workers step over each other's rows; the outer UPDATE flips
-     * exactly the rows this statement locked and returns the attempt number that acts as the
-     * fencing token.
+     * Atomically claims up to {@code limit} due rows, holding each endpoint to
+     * {@code perEndpointLimit} total in-flight deliveries. Locking happens before ranking:
+     * the first CTE locks due rows with SKIP LOCKED, the second ranks them per endpoint
+     * (including rows already in flight), and the outer UPDATE flips only the rows that fit.
+     *
+     * <p>Ranking after locking matters. Filtering on a count of already-{@code sending} rows
+     * would not bound a single claim statement, because those rows are still {@code pending}
+     * when the statement starts.
      */
-    public List<Claimed> claim(int limit) {
+    public List<Claimed> claim(int limit, int perEndpointLimit) {
         return jdbc.sql("""
                 UPDATE deliveries d
                 SET status = 'sending',
@@ -34,18 +38,34 @@ public class DeliveryRepository {
                     next_attempt_at = NULL,
                     attempt_count = d.attempt_count + 1
                 FROM (
-                  SELECT id
-                  FROM deliveries
-                  WHERE status = 'pending'
-                    AND next_attempt_at <= now()
-                  ORDER BY next_attempt_at, id
-                  FOR UPDATE SKIP LOCKED
+                  WITH due AS (
+                    SELECT id, endpoint_id
+                    FROM deliveries
+                    WHERE status = 'pending'
+                      AND next_attempt_at <= now()
+                    ORDER BY next_attempt_at, id
+                    FOR UPDATE SKIP LOCKED
+                    LIMIT ?
+                  ),
+                  ranked AS (
+                    SELECT due.id,
+                           due.endpoint_id,
+                           (SELECT count(*) FROM deliveries s
+                             WHERE s.endpoint_id = due.endpoint_id
+                               AND s.status = 'sending')
+                             + row_number() OVER (PARTITION BY due.endpoint_id
+                                                  ORDER BY due.id) AS slot
+                    FROM due
+                  )
+                  SELECT id FROM ranked
+                  WHERE slot <= ?
+                  ORDER BY id
                   LIMIT ?
                 ) due
                 WHERE d.id = due.id
                 RETURNING d.id, d.event_id, d.endpoint_id, d.attempt_count
                 """)
-                .param(limit)
+                .params(limit, perEndpointLimit, limit)
                 .query((rs, n) -> new Claimed(
                         rs.getObject("id", UUID.class),
                         rs.getObject("event_id", UUID.class),

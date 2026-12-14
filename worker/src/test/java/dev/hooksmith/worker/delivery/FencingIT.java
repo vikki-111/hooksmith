@@ -28,7 +28,7 @@ class FencingIT extends PostgresSupport {
     void staleSuccessDoesNotClobberTheReclaimedAttempt() {
         UUID deliveryId = dueRow();
 
-        List<DeliveryRepository.Claimed> first = repository.claim(1);
+        List<DeliveryRepository.Claimed> first = repository.claim(1, 2);
         assertThat(first.getFirst().attempt()).isEqualTo(1);
 
         // Simulate lease expiry and a second claim by another worker.
@@ -37,7 +37,7 @@ class FencingIT extends PostgresSupport {
         List<DeliveryRepository.Reclaimed> reclaimed = repository.reclaimExpired(5, 20_000);
         assertThat(reclaimed).hasSize(1);
 
-        List<DeliveryRepository.Claimed> second = repository.claim(1);
+        List<DeliveryRepository.Claimed> second = repository.claim(1, 2);
         assertThat(second.getFirst().attempt()).isEqualTo(2);
 
         // A wakes up and records its success against attempt 1.
@@ -54,11 +54,11 @@ class FencingIT extends PostgresSupport {
     void staleFailureDoesNotRescheduleUnderTheLiveAttempt() {
         UUID deliveryId = dueRow();
 
-        repository.claim(1);
+        repository.claim(1, 2);
         jdbc().sql("UPDATE deliveries SET claimed_at = now() - interval '1 hour' WHERE id = ?")
                 .param(deliveryId).update();
         repository.reclaimExpired(5, 20_000);
-        repository.claim(1);
+        repository.claim(1, 2);
 
         int updated = repository.markFailed(deliveryId, 1, 5, 2_000, 500, "HTTP 500");
 
@@ -73,11 +73,11 @@ class FencingIT extends PostgresSupport {
     void theLiveOwnerCanStillRecordItsOutcome() {
         UUID deliveryId = dueRow();
 
-        repository.claim(1);
+        repository.claim(1, 2);
         jdbc().sql("UPDATE deliveries SET claimed_at = now() - interval '1 hour' WHERE id = ?")
                 .param(deliveryId).update();
         repository.reclaimExpired(5, 20_000);
-        repository.claim(1);
+        repository.claim(1, 2);
 
         int stillHeld = repository.markDelivered(deliveryId, 2, 204);
 

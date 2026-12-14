@@ -93,7 +93,7 @@ class LeaseIT extends PostgresSupport {
         UUID id = insertDelivery(eventId, endpointId, "sending", 1, null, Instant.now().minusSeconds(60));
 
         repository.reclaimExpired(5, 20_000);
-        List<DeliveryRepository.Claimed> claimed = repository.claim(1);
+        List<DeliveryRepository.Claimed> claimed = repository.claim(1, 2);
 
         assertThat(claimed).hasSize(1);
         assertThat(claimed.getFirst().id()).isEqualTo(id);

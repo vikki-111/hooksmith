@@ -22,14 +22,14 @@ class AttemptHistoryIT extends PostgresSupport {
     @Test
     void attemptsAreRecordedInOrderWithTheirOutcomes() {
         UUID id = dueRow();
-        repository.claim(1);
+        repository.claim(1, 2);
 
         repository.markFailed(id, 1, 5, 100, 500, "HTTP 500");
         repository.insertAttempt(id, 1, Instant.now().minusMillis(120), 120, 500, "HTTP 500", "failed");
 
         // Simulate the retry being claimed and then delivered.
         jdbc().sql("UPDATE deliveries SET status='pending', next_attempt_at=now() - interval '1 second' WHERE id=?").param(id).update();
-        repository.claim(1);
+        repository.claim(1, 2);
         repository.markDelivered(id, 2, 200);
         repository.insertAttempt(id, 2, Instant.now().minusMillis(80), 80, 200, null, "delivered");
 
@@ -47,7 +47,7 @@ class AttemptHistoryIT extends PostgresSupport {
     @Test
     void attemptRowsAreUniquePerAttemptNumber() {
         UUID id = dueRow();
-        repository.claim(1);
+        repository.claim(1, 2);
 
         repository.insertAttempt(id, 1, Instant.now(), 10, 500, "HTTP 500", "failed");
         repository.insertAttempt(id, 1, Instant.now(), 10, 500, "HTTP 500", "failed");
@@ -58,7 +58,7 @@ class AttemptHistoryIT extends PostgresSupport {
     @Test
     void attemptsAreDeletedWithTheirDelivery() {
         UUID id = dueRow();
-        repository.claim(1);
+        repository.claim(1, 2);
         repository.insertAttempt(id, 1, Instant.now(), 10, 500, "HTTP 500", "failed");
 
         jdbc().sql("DELETE FROM deliveries WHERE id = ?").param(id).update();

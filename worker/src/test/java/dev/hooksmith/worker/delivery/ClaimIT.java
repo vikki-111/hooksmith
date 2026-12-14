@@ -32,7 +32,7 @@ class ClaimIT extends PostgresSupport {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         Callable<List<DeliveryRepository.Claimed>> claim = () -> {
             start.await();
-            return new DeliveryRepository(jdbc()).claim(5);
+            return new DeliveryRepository(jdbc()).claim(5, 2);
         };
 
         Future<List<DeliveryRepository.Claimed>> a = pool.submit(claim);
@@ -60,8 +60,8 @@ class ClaimIT extends PostgresSupport {
         insertDelivery(eventId, endpointId, "pending", 0, Instant.now().minusSeconds(1), null);
 
         DeliveryRepository repository = new DeliveryRepository(jdbc());
-        assertThat(repository.claim(5)).hasSize(1);
-        assertThat(repository.claim(5)).isEmpty();
+        assertThat(repository.claim(5, 2)).hasSize(1);
+        assertThat(repository.claim(5, 2)).isEmpty();
     }
 
     @Test
@@ -70,7 +70,7 @@ class ClaimIT extends PostgresSupport {
         UUID endpointId = insertEndpoint("http://localhost:9000/good");
         insertDelivery(eventId, endpointId, "pending", 0, Instant.now().plusSeconds(60), null);
 
-        assertThat(new DeliveryRepository(jdbc()).claim(5)).isEmpty();
+        assertThat(new DeliveryRepository(jdbc()).claim(5, 2)).isEmpty();
     }
 
     @Test
@@ -81,6 +81,6 @@ class ClaimIT extends PostgresSupport {
         insertDelivery(eventId, endpointA, "delivered", 1, null, null);
         insertDelivery(eventId, endpointB, "dead", 5, null, null);
 
-        assertThat(new DeliveryRepository(jdbc()).claim(5)).isEmpty();
+        assertThat(new DeliveryRepository(jdbc()).claim(5, 2)).isEmpty();
     }
 }

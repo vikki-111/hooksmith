@@ -58,7 +58,8 @@ public class DeliveryWorker {
         if (free <= 0) {
             return;
         }
-        List<DeliveryRepository.Claimed> claimed = repository.claim(free);
+        List<DeliveryRepository.Claimed> claimed =
+                repository.claim(free, properties.perEndpointLimit());
         for (DeliveryRepository.Claimed delivery : claimed) {
             inFlight.incrementAndGet();
             pool.submit(() -> {

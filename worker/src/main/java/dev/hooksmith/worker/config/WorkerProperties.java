@@ -12,5 +12,6 @@ public record WorkerProperties(
         long requestTimeoutMs,
         long leaseMs,
         long pollMs,
-        long reclaimMs) {
+        long reclaimMs,
+        int perEndpointLimit) {
 }

@@ -59,7 +59,7 @@ class DeliveryIT extends PostgresSupport {
         handler("/good", 200, Integer.MAX_VALUE);
         UUID id = registerAndFanOut("/good");
 
-        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 100, 1_000, 2_000, 7_000, 20_000, 500, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 100, 1_000, 2_000, 7_000, 20_000, 500, 5_000, 2));
 
         assertThat(counts.get("/good").get()).isEqualTo(1);
         Map<String, Object> row = row(id);
@@ -74,7 +74,7 @@ class DeliveryIT extends PostgresSupport {
         handler("/flaky", 500, 2);
         UUID id = registerAndFanOut("/flaky");
 
-        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 50, 200, 2_000, 7_000, 20_000, 50, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 50, 200, 2_000, 7_000, 20_000, 50, 5_000, 2));
 
         assertThat(counts.get("/flaky").get()).isEqualTo(3);
         Map<String, Object> row = row(id);
@@ -88,7 +88,7 @@ class DeliveryIT extends PostgresSupport {
         handler("/graveyard", 500, Integer.MAX_VALUE);
         UUID id = registerAndFanOut("/graveyard");
 
-        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 10, 30, 2_000, 7_000, 20_000, 20, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 10, 30, 2_000, 7_000, 20_000, 20, 5_000, 2));
 
         assertThat(counts.get("/graveyard").get()).isEqualTo(5);
         Map<String, Object> row = row(id);
@@ -97,7 +97,7 @@ class DeliveryIT extends PostgresSupport {
         assertThat(row.get("next_attempt_at")).isNull();
 
         // Nothing else may be sent once terminal.
-        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 10, 30, 2_000, 7_000, 20_000, 20, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 10, 30, 2_000, 7_000, 20_000, 20, 5_000, 2));
         assertThat(counts.get("/graveyard").get()).isEqualTo(5);
     }
 
@@ -114,7 +114,7 @@ class DeliveryIT extends PostgresSupport {
                 .update();
         UUID id = insertDelivery(eventId, endpointId, "pending", 0, Instant.now().minusSeconds(1), null);
 
-        runWorkerUntilTerminal(id, new WorkerProperties(1, 3, 10, 30, 2_000, 2_000, 20_000, 20, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 3, 10, 30, 2_000, 2_000, 20_000, 20, 5_000, 2));
 
         Map<String, Object> row = row(id);
         assertThat(row.get("status")).isEqualTo("dead");
@@ -144,7 +144,7 @@ class DeliveryIT extends PostgresSupport {
         });
         UUID id = registerAndFanOut("/verify");
 
-        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 100, 1_000, 2_000, 7_000, 20_000, 500, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 100, 1_000, 2_000, 7_000, 20_000, 500, 5_000, 2));
 
         assertThat(verified.get()).isEqualTo(1);
         assertThat(row(id).get("status")).isEqualTo("delivered");
@@ -155,7 +155,7 @@ class DeliveryIT extends PostgresSupport {
         handler("/gone", 410, Integer.MAX_VALUE);
         UUID id = registerAndFanOut("/gone");
 
-        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 50, 200, 2_000, 7_000, 20_000, 50, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 50, 200, 2_000, 7_000, 20_000, 50, 5_000, 2));
 
         // Exactly one attempt: 410 means stop, not retry four more times.
         assertThat(counts.get("/gone").get()).isEqualTo(1);
@@ -170,7 +170,7 @@ class DeliveryIT extends PostgresSupport {
         handler("/forbidden", 403, Integer.MAX_VALUE);
         UUID id = registerAndFanOut("/forbidden");
 
-        runWorkerUntilTerminal(id, new WorkerProperties(1, 3, 10, 30, 2_000, 7_000, 20_000, 20, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 3, 10, 30, 2_000, 7_000, 20_000, 20, 5_000, 2));
 
         assertThat(counts.get("/forbidden").get()).isEqualTo(3);
         assertThat(row(id).get("status")).isEqualTo("dead");
@@ -181,7 +181,7 @@ class DeliveryIT extends PostgresSupport {
         handler("/retry-attempts", 500, Integer.MAX_VALUE);
         UUID id = registerAndFanOut("/retry-attempts");
 
-        runWorkerUntilTerminal(id, new WorkerProperties(1, 3, 10, 30, 2_000, 7_000, 20_000, 20, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 3, 10, 30, 2_000, 7_000, 20_000, 20, 5_000, 2));
 
         Integer attempts = jdbc().sql("SELECT count(*) FROM delivery_attempts WHERE delivery_id = ?")
                 .param(id).query(Integer.class).single();
@@ -209,7 +209,7 @@ class DeliveryIT extends PostgresSupport {
         });
         UUID id = registerAndFanOut("/hang");
 
-        runWorkerUntilTerminal(id, new WorkerProperties(1, 2, 10, 30, 2_000, 300, 20_000, 20, 5_000));
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 2, 10, 30, 2_000, 300, 20_000, 20, 5_000, 2));
 
         Map<String, Object> row = row(id);
         assertThat(row.get("status")).isEqualTo("dead");

@@ -73,7 +73,7 @@ class ReplayIT extends PostgresSupport {
         UUID dead = deadDelivery();
         UUID replayed = repository.replay(dead);
 
-        var claimed = repository.claim(1);
+        var claimed = repository.claim(1, 2);
 
         assertThat(claimed).hasSize(1);
         assertThat(claimed.getFirst().id()).isEqualTo(replayed);

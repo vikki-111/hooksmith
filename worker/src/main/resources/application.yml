@@ -23,6 +23,7 @@ hooksmith:
     lease-ms: ${HOOKSMITH_LEASE_MS:20000}
     poll-ms: ${HOOKSMITH_POLL_MS:500}
     reclaim-ms: ${HOOKSMITH_RECLAIM_MS:5000}
+    per-endpoint-limit: ${HOOKSMITH_PER_ENDPOINT_LIMIT:2}
 
 logging:
   level:
