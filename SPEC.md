@@ -176,10 +176,78 @@ Response `200`:
 
 `200 {"status":"up"}`. Used by the demo script to know when the api is ready.
 
-### 3.5 Errors
+### 3.5 `GET /status`
+
+Milestone 2. Reports whether anything is actually delivering.
+
+```json
+{"status":"degraded","message":"no worker heartbeat within 30s; pending deliveries are not being attempted",
+ "last_heartbeat":null,"backlog":12,"in_flight":0,"dead":3,"oldest_due":"2026-12-14T18:00:00Z"}
+```
+
+- `status` is `up` when any worker heartbeat is under 30 s old, otherwise `degraded`.
+- `backlog` counts `pending`, `in_flight` counts `sending`, `dead` counts `dead`.
+- `oldest_due` is the earliest pending `next_attempt_at`; it shows how far behind the queue is.
+- A customer seeing `degraded` with a rising `backlog` knows events are being accepted and not
+  delivered. That is the worker-down promise.
+
+### 3.6 `GET /deliveries/{id}`
+
+Milestone 2. One delivery in any state, including a replay.
+
+```json
+{"id":"...","event_id":"...","event_type":null,"endpoint_id":"...","endpoint_url":"...",
+ "status":"dead","attempt_count":5,"last_status":500,"last_error":"HTTP 500",
+ "created_at":"2026-12-14T18:00:00Z"}
+```
+
+Unknown ID: `404 {"error":"delivery not found"}`.
+
+### 3.7 `GET /deliveries/{id}/attempts`
+
+Milestone 2. The per-attempt timeline, ordered by attempt.
+
+```json
+[{"attempt":1,"started_at":"...","duration_ms":120,"http_status":500,
+  "error":"HTTP 500","outcome":"failed"}]
+```
+
+- `outcome` is `delivered`, `failed`, or `lease_expired`.
+- `http_status` is null when no response arrived.
+- A delivery's `attempt_count` and the number of attempt rows agree: they are written in one
+  transaction.
+
+### 3.8 `POST /deliveries/{id}/replay`
+
+Milestone 2. Replays a `dead` delivery.
+
+Response `200`:
+
+```json
+{"delivery_id":"<new id>","replay_of":"<dead id>","status":"pending"}
+```
+
+- Only `dead` deliveries can be replayed; anything else is `400`.
+- The replay is a **new** delivery for the same event and endpoint, with `attempt_count = 0`.
+- The event ID is unchanged, so receivers deduplicating on the signed body id still suppress a
+  duplicate side effect.
+- The original dead row is never modified.
+- Unknown delivery: `404`. A delivery replayed concurrently: `400`.
+
+### 3.9 `GET /dead`
+
+Milestone 2. Dead deliveries, newest first. `?limit=` is bounded to 1–200, default 50. Used by
+the operator to find something to replay.
+
+### 3.10 `GET /endpoints/{id}/deliveries`
+
+Milestone 2. Paginated history for one endpoint. `?offset=` (default 0) and `?limit=` (default
+50, max 200). Newest first. This answers "is it just this endpoint that is failing".
+
+### 3.11 Errors
 
 - `400` for validation failures, body `{"error":"<message>"}`.
-- `404` for unknown event IDs.
+- `404` for unknown event or delivery IDs.
 - No other error contract in this milestone.
 
 ---
@@ -542,6 +610,8 @@ The api's status endpoint is the durable view; logs are for watching the story i
 - **Ordering: Hooksmith provides no ordering guarantee.** Deliveries for the same endpoint may be attempted out of order, and a retry may arrive after a newer event. Receivers that need order must use the event's `created_at` or their own sequencing.
 - **At most five attempts started per delivery** (one in-flight at a time; lease expiry can add a duplicate send, never a concurrent sixth).
 - **Terminal states are never claimed again.**
+- **Replay preserves identity.** A replayed delivery carries the original event ID and body bytes, so a receiver's dedupe on the signed body id still applies. Replay creates a new delivery ID and a fresh attempt sequence.
+- **Per-endpoint isolation.** At most `PER_ENDPOINT_LIMIT` (default 2) deliveries per endpoint are in flight at once, so one dead endpoint cannot consume the worker pool.
 
 ---
 
@@ -557,6 +627,12 @@ The api's status endpoint is the durable view; logs are for watching the story i
 | `DeliveryIT` (worker, Testcontainers + in-process `HttpServer`) | `good` → delivered attempt 1, never retried. `flaky` 500/500/200 → delivered attempt 3, count/last_status correct. `graveyard` 500 ×5 → dead, count 5, no further claims, row unchanged afterward. Connection refused → failure recorded with null status and non-null error. One receiver verifies the real signature and timestamp and asserts both IDs match the row. |
 | `ApiIT` (api, Testcontainers + MockMvc) | Register returns a secret once; ingest creates one pending delivery per endpoint; GET shows fan-out and fields; secret never appears in GET; a 65 KiB payload is rejected 400; validation/404 behavior. |
 | `SecretCipherTest` (core, unit) | AES-GCM round trip; tampered ciphertext fails; wrong key fails. |
+| `AttemptHistoryIT` (worker) | Attempts are recorded in order with their outcomes; duplicates per attempt number are ignored; attempts vanish with their delivery. |
+| `ReplayIT` (worker) | Replay creates a new pending row pointing at the dead one, keeps the same event and endpoint, leaves the original untouched, is claimable, applies only to dead rows, and allows repeated replays. |
+| `IsolationIT` (worker) | One endpoint cannot exceed its in-flight cap; a capped endpoint does not block others; capacity frees when an attempt finishes; endpoints below the cap are unaffected. |
+| `DeadLetterIT` (api) | Dead deliveries are listable; replay returns a new id and preserves the original; the replay keeps the event id; non-dead and unknown deliveries are rejected; attempt history is exposed. |
+| `StatusIT` (api) | `/status` is degraded with no heartbeat, up with a fresh one, degraded when stale, reports counts and oldest due; endpoint history paginates. |
+| `demo/failures.py` (end-to-end) | A killed worker is reclaimed by its lease and delivers on attempt 2 with `lease_expired` in history; a backlog drains; a dead delivery replays after the endpoint is fixed; `/status` reflects liveness. |
 | `demo/demo.py --assert` (end-to-end, real processes) | The exact milestone demo: two events, three endpoints, final statuses and attempt counts as in section 13. |
 
 Integration tests use compressed backoff (base 100 ms, cap 1 s) so the suite runs fast; they assert attempt counts and states, while `BackoffTest` owns the real timing bounds. `DeliveryIT` uses a fresh schema per class and truncates between tests.
@@ -599,20 +675,31 @@ To watch live: `tail -f logs/worker.log` in another terminal.
 
 ## 14. Deferred / out of scope
 
-Explicitly not in milestone 1:
+Shipped in milestone 2: manual replay, per-attempt history, per-endpoint in-flight isolation,
+worker liveness, endpoint delivery history, single-delivery lookup, attempt timeline, and
+`410 Gone` as a permanent failure. See §3.5–3.10 and §12.
+
+Still out of scope:
 
 - AWS, SQS, outbox, Secrets Manager, CI/CD, ECS, CloudWatch.
-- api authentication and multi-tenancy.
-- Manual replay (`POST /deliveries/{id}/replay`). Not required by the demo, and `dead` should stay terminal for this milestone; replay belongs with the dead-letter milestone, where attempt history exists to inspect.
-- Per-attempt history table. The delivery row carries the latest outcome; logs carry the timeline.
-- Event-type subscriptions. The milestone says one delivery per registered endpoint; fan-out is all endpoints at ingestion time.
-- Per-endpoint concurrency isolation/circuit breaking. The pool is global (8); one dead endpoint can delay others under load. Explicitly accepted.
-- **SSRF destination filtering.** Endpoints may be loopback, link-local, or private addresses, because the demo needs `localhost`. AWS milestone: block loopback/link-local/RFC1918 and route egress through a proxy.
-- **Signature-verified dedupe on the receiving side.** Hooksmith ships a signed body `id`; receiver SDK-level helpers are out of scope.
-- Ordering guarantees, idempotency keys on `POST /events`, endpoint listing/deletion, pagination, metrics, dashboards, receiver-side SDKs.
-- Dead-letter queue as infrastructure. Milestone 1's dead letter is `status='dead'` plus `GET /events/{id}`.
+- api authentication and multi-tenancy. Replay is an unauthenticated operator endpoint; it is
+  local-only until this lands.
+- Event-type subscriptions. Fan-out is all endpoints at ingestion time.
+- **SSRF destination filtering.** Endpoints may be loopback, link-local, or private addresses,
+  because the demo needs `localhost`. AWS milestone: block loopback/link-local/RFC1918 and route
+  egress through a proxy.
+- **Signature-verified dedupe on the receiving side.** Hooksmith ships a signed body `id`;
+  receiver SDK-level helpers are out of scope.
+- Endpoint deletion/listing, idempotency keys on `POST /events`, metrics, dashboards, receiver
+  SDKs.
+- Retention/pruning of delivered and dead rows; everything is kept.
+- Secret rotation; changing a secret means re-registering the endpoint.
+- Circuit breaking. Isolation is a concurrency cap, not automatic endpoint ejection.
 
-Each deferred item has a clear seam: auth adds a tenant column and a filter; subscriptions add `endpoint.event_types` and a predicate in fan-out; history adds a `delivery_attempts` table written next to the outcome update; replay flips a dead row to `pending` and increments nothing; SSRF filtering lives in the URL validator behind a configurable allowlist; SQS replaces the claim/reclaim queries with broker semantics behind the same `DeliveryWorker` boundary.
+Each deferred item has a clear seam: auth adds a tenant column and a filter; subscriptions add
+`endpoint.event_types` and a predicate in fan-out; SSRF filtering lives in the URL validator
+behind a configurable allowlist; SQS replaces the claim/reclaim queries with broker semantics
+behind the same `DeliveryWorker` boundary.
 
 ---
 
@@ -633,6 +720,8 @@ Polish applied: `User-Agent: hooksmith/1.0`, `Retry-After` ignored, `CHECK (stat
 
 ## 16. Acceptance checklist
 
+Milestone 1:
+
 - [ ] `docker compose up -d --wait` yields a healthy Postgres.
 - [ ] Register good/flaky, ingest A: good delivered attempt 1; flaky 500, 500, 200.
 - [ ] Register graveyard, ingest B: graveyard reaches 5 attempts and `dead`; no attempts after.
@@ -643,3 +732,17 @@ Polish applied: `User-Agent: hooksmith/1.0`, `Retry-After` ignored, `CHECK (stat
 - [ ] Abandoned `sending` row is reclaimed within 25 s; final-attempt variant becomes `dead`.
 - [ ] Signature vector matches; a live receiver accepts only correctly signed, fresh requests.
 - [ ] I can explain the claim protocol and the crash window without notes.
+
+Milestone 2:
+
+- [ ] `GET /deliveries/{id}` resolves a delivery in any state, including a replay.
+- [ ] `GET /deliveries/{id}/attempts` returns one row per attempt, matching `attempt_count`.
+- [ ] `POST /deliveries/{id}/replay` on a dead delivery yields a new pending row with the same event ID; the original stays dead; a non-dead delivery is `400`.
+- [ ] `GET /dead` lists dead deliveries newest first.
+- [ ] `GET /endpoints/{id}/deliveries` paginates endpoint history.
+- [ ] `GET /status` reports `degraded` with no heartbeat, `up` with a fresh one, and correct backlog, in-flight, and dead counts.
+- [ ] One endpoint cannot exceed the per-endpoint in-flight cap, and a capped endpoint does not block others.
+- [ ] `410 Gone` goes dead in one attempt; other 4xx responses still retry.
+- [ ] `demo/failures.py kill-worker` recovers a killed worker via the lease, with `lease_expired` in attempt history.
+- [ ] `demo/failures.py dead-and-replay` reaches dead, replays after the receiver is fixed, and delivers.
+- [ ] `docs/RUNBOOK.md` describes worker-down, graveyard, signature rejection, and database outage.

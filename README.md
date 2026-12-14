@@ -3,7 +3,8 @@
 A webhook delivery platform: clients register HTTP endpoints, ingest events, and Hooksmith
 delivers signed, at-least-once HTTP callbacks with retry, backoff, and a dead-letter path.
 
-Milestone 1 is local only. No AWS, no queue, no auth. Postgres is both the store and the queue.
+Local only: no AWS, no queue broker, no auth. Postgres is both the store and the queue.
+Milestone 2 adds replay, attempt history, per-endpoint isolation, and liveness reporting.
 
 ## The hard parts
 
@@ -19,6 +20,27 @@ Milestone 1 is local only. No AWS, no queue, no auth. Postgres is both the store
   attempts remain, `dead` if the budget is spent.
 - **Byte-identical retries.** The envelope is serialized once at ingestion and stored as text.
   Every attempt sends those exact bytes; the signature is recomputed over them.
+
+## Inspect and replay
+
+```bash
+curl -s localhost:8080/status | jq                  # is anything delivering?
+curl -s localhost:8080/dead | jq                    # what needs attention
+curl -s localhost:8080/deliveries/$ID/attempts | jq # why did it fail
+curl -s -X POST localhost:8080/deliveries/$ID/replay # retry after fixing the receiver
+```
+
+`docs/RUNBOOK.md` covers worker-down, graveyard endpoints, rejected signatures, and the
+database-unavailable story.
+
+## Failure demos
+
+```bash
+python3 demo/failures.py kill-worker     # lease reclaims a killed worker mid-delivery
+python3 demo/failures.py backlog         # events accepted while down, drained on return
+python3 demo/failures.py dead-and-replay # dead -> fixed -> replayed -> delivered
+python3 demo/failures.py status          # liveness reporting
+```
 
 ## Run the demo
 
@@ -45,7 +67,8 @@ mvn verify
 
 Unit tests cover signing, backoff bounds, and the secret cipher. Integration tests run against a
 real Postgres in Testcontainers and cover the claim race, fencing, lease recovery, the retry
-ladder, timeouts, connection failures, and a receiver that verifies signatures independently.
+ladder, attempt history, replay, per-endpoint isolation, timeouts, connection failures, and a
+receiver that verifies signatures independently.
 
 ## Receiver contract
 
