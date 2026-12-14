@@ -90,10 +90,13 @@ public class DeliveryWorker {
         try {
             secret = cipher.decrypt(payload.secretEnc());
         } catch (IllegalArgumentException e) {
-            log.error("worker {} delivery={} secret decrypt failed, recording failure",
+            // A decrypt failure is a platform/key problem, not the receiver's fault. Retrying
+            // gives an operator time to correct the key; it must not burn the delivery.
+            log.error("worker {} delivery={} secret decrypt failed, retrying",
                     IDENTITY, delivery.id());
             recordFailure(delivery, java.time.Instant.now(),
-                    new DeliverySender.Outcome(false, true, null, "secret decrypt failed", 0));
+                    new DeliverySender.Outcome(false, false, null,
+                            "secret decrypt failed (platform key mismatch)", 0));
             return;
         }
 

@@ -34,6 +34,17 @@ public class DeadLetterController {
                 .toList();
     }
 
+    @GetMapping("/deliveries/{id}")
+    public Dtos.DeliveryStateView delivery(@PathVariable UUID id) {
+        EventRepository.DeliveryState row = repository.findDelivery(id);
+        if (row == null) {
+            throw new ApiErrors.NotFoundException("delivery not found");
+        }
+        return new Dtos.DeliveryStateView(
+                row.id(), row.eventId(), null, row.endpointId(), row.endpointUrl(),
+                row.status(), row.attemptCount(), row.lastStatus(), row.lastError(), row.createdAt());
+    }
+
     @GetMapping("/deliveries/{id}/attempts")
     public List<Dtos.AttemptView> attempts(@PathVariable UUID id) {
         if (repository.findDelivery(id) == null) {

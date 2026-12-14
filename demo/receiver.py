@@ -9,6 +9,8 @@ Endpoints:
 
 Control:
   POST /_secrets   {"path":"/good","secret":"whsec_..."}  register a signing secret
+  POST /_mode      {"path":"/graveyard","status":200,"delay_ms":0}
+                   change how a path behaves (used to "fix" an endpoint before replay)
   GET  /_stats     counters and recently seen deliveries
   GET  /_reset     clear counters
 """
@@ -24,6 +26,7 @@ TOLERANCE_SECONDS = 300
 attempts = {}
 seen_events = []
 secrets = {}
+modes = {}
 MAX_BODY = 1_000_000
 
 
@@ -83,6 +86,20 @@ class Handler(BaseHTTPRequestHandler):
             self._respond(204)
             return
 
+        if path == "/_mode":
+            try:
+                doc = json.loads(body)
+                modes[doc["path"]] = {
+                    "status": int(doc.get("status", 200)),
+                    "delay_ms": int(doc.get("delay_ms", 0)),
+                }
+                attempts.pop(doc["path"], None)
+            except (ValueError, KeyError):
+                self._respond(400, {"error": "expected {path, status?, delay_ms?}"})
+                return
+            self._respond(204)
+            return
+
         event_id = self.headers.get("X-Hooksmith-Event-Id")
         delivery_id = self.headers.get("X-Hooksmith-Delivery-Id")
         timestamp = self.headers.get("X-Hooksmith-Timestamp")
@@ -100,7 +117,15 @@ class Handler(BaseHTTPRequestHandler):
         attempts[path] = n
         seen_events.append({"event_id": event_id, "delivery_id": delivery_id, "path": path})
 
-        if path == "/flaky":
+        mode = modes.get(path)
+        if mode is not None:
+            if mode["delay_ms"]:
+                try:
+                    time.sleep(mode["delay_ms"] / 1000.0)
+                except Exception:
+                    pass
+            status = mode["status"]
+        elif path == "/flaky":
             status = 500 if n <= 2 else 200
         elif path == "/graveyard":
             status = 500
@@ -121,11 +146,13 @@ class Handler(BaseHTTPRequestHandler):
                 "seen": len(seen_events),
                 "events": seen_events[-20:],
                 "secrets_registered": sorted(secrets),
+                "modes": modes,
             })
             return
         if self.path == "/_reset":
             attempts.clear()
             seen_events.clear()
+            modes.clear()
             self._respond(204)
             return
         self._respond(404)
