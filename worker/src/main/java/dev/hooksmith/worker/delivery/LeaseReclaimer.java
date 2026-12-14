@@ -28,6 +28,7 @@ public class LeaseReclaimer {
     public void reclaim() {
         List<DeliveryRepository.Reclaimed> reclaimed =
                 repository.reclaimExpired(properties.maxAttempts(), properties.leaseMs());
+        repository.insertLeaseExpiredAttempts(reclaimed);
         for (DeliveryRepository.Reclaimed row : reclaimed) {
             log.warn("reclaimed delivery={} (lease expired, attempt={}) -> {}",
                     row.id(), row.attempt(), row.status());

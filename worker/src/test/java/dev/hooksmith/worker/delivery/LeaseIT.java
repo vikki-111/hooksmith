@@ -71,6 +71,22 @@ class LeaseIT extends PostgresSupport {
     }
 
     @Test
+    void expiredLeaseIsRecordedInAttemptHistory() {
+        UUID id = insertDelivery(insertEvent("order.shipped", "{}"),
+                insertEndpoint("http://localhost:9000/good"),
+                "sending", 1, null, Instant.now().minusSeconds(60));
+
+        List<DeliveryRepository.Reclaimed> reclaimed = repository.reclaimExpired(5, 20_000);
+        repository.insertLeaseExpiredAttempts(reclaimed);
+
+        List<DeliveryRepository.AttemptRow> attempts = repository.findAttempts(id);
+        assertThat(attempts).hasSize(1);
+        assertThat(attempts.getFirst().outcome()).isEqualTo("lease_expired");
+        assertThat(attempts.getFirst().attempt()).isEqualTo(1);
+        assertThat(attempts.getFirst().error()).contains("lease expired");
+    }
+
+    @Test
     void reclaimedRowCanBeClaimedAgain() {
         UUID eventId = insertEvent("order.shipped", "{}");
         UUID endpointId = insertEndpoint("http://localhost:9000/good");

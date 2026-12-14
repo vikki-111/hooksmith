@@ -70,6 +70,71 @@ public class DeliveryRepository {
                         "event or endpoint vanished for delivery claim"));
     }
 
+    /**
+     * Records one attempt. Called in the same transaction as the outcome update, so the
+     * attempt row exists only if the outcome was actually applied (the fencing token passed).
+     */
+    public void insertAttempt(UUID deliveryId, int attempt, java.time.Instant startedAt,
+                             long durationMs, Integer httpStatus, String error, String outcome) {
+        jdbc.sql("""
+                INSERT INTO delivery_attempts
+                    (delivery_id, attempt, started_at, duration_ms, http_status, error, outcome)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (delivery_id, attempt) DO NOTHING
+                """)
+                .params(deliveryId, attempt,
+                        java.time.OffsetDateTime.ofInstant(startedAt, java.time.ZoneOffset.UTC),
+                        (int) Math.min(durationMs, Integer.MAX_VALUE), httpStatus, error, outcome)
+                .update();
+    }
+
+    public java.util.List<AttemptRow> findAttempts(UUID deliveryId) {
+        return jdbc.sql("""
+                SELECT attempt, started_at, duration_ms, http_status, error, outcome
+                FROM delivery_attempts
+                WHERE delivery_id = ?
+                ORDER BY attempt
+                """)
+                .param(deliveryId)
+                .query((rs, n) -> new AttemptRow(
+                        rs.getInt("attempt"),
+                        rs.getObject("started_at", java.time.OffsetDateTime.class).toInstant(),
+                        rs.getInt("duration_ms"),
+                        (Integer) rs.getObject("http_status"),
+                        rs.getString("error"),
+                        rs.getString("outcome")))
+                .list();
+    }
+
+    /**
+     * Creates a fresh delivery for an existing (event, endpoint), replaying a dead one.
+     * The original row is untouched: it stays dead as history, and the new row is a normal
+     * delivery that the claim query will pick up, so retry and lease handling need no changes.
+     *
+     * @return the new delivery id
+     */
+    public UUID replay(UUID deadDeliveryId) {
+        return jdbc.sql("""
+                INSERT INTO deliveries
+                    (id, event_id, endpoint_id, status, attempt_count, next_attempt_at,
+                     created_at, replay_of, replayed_at)
+                SELECT gen_random_uuid(), event_id, endpoint_id, 'pending', 0, now(),
+                       now(), id, now()
+                FROM deliveries
+                WHERE id = ? AND status = 'dead'
+                RETURNING id
+                """)
+                .param(deadDeliveryId)
+                .query(UUID.class)
+                .optional()
+                .orElseThrow(() -> new IllegalStateException(
+                        "delivery " + deadDeliveryId + " is not dead or does not exist"));
+    }
+
+    public record AttemptRow(int attempt, java.time.Instant startedAt, int durationMs,
+                             Integer httpStatus, String error, String outcome) {
+    }
+
     /** @return rows affected: 1 when this attempt still owned the row, 0 when fenced out */
     public int markDelivered(UUID deliveryId, int attempt, int httpStatus) {
         return jdbc.sql("""
@@ -125,6 +190,17 @@ public class DeliveryRepository {
                         rs.getInt("attempt_count"),
                         rs.getString("status")))
                 .list();
+    }
+
+    /**
+     * Records the attempt a crashed worker never finished. The attempt already consumed budget
+     * at claim time; this makes the missing outcome visible in history instead of only in logs.
+     */
+    public void insertLeaseExpiredAttempts(List<Reclaimed> reclaimed) {
+        for (Reclaimed row : reclaimed) {
+            insertAttempt(row.id(), row.attempt(), Instant.now(), 0, null,
+                    "lease expired: no outcome recorded", "lease_expired");
+        }
     }
 
     public record Claimed(UUID id, UUID eventId, UUID endpointId, int attempt) {

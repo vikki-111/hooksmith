@@ -30,16 +30,19 @@ public class DeliveryWorker {
     private final SecretCipher cipher;
     private final Backoff backoff;
     private final WorkerProperties properties;
+    private final org.springframework.transaction.support.TransactionTemplate transaction;
     private final ExecutorService pool;
     private final AtomicInteger inFlight = new AtomicInteger();
 
     public DeliveryWorker(DeliveryRepository repository, DeliverySender sender, SecretCipher cipher,
-                          Backoff backoff, WorkerProperties properties) {
+                          Backoff backoff, WorkerProperties properties,
+                          org.springframework.transaction.support.TransactionTemplate transaction) {
         this.repository = repository;
         this.sender = sender;
         this.cipher = cipher;
         this.backoff = backoff;
         this.properties = properties;
+        this.transaction = transaction;
         AtomicInteger threadIndex = new AtomicInteger();
         ThreadFactory factory = runnable -> {
             Thread t = new Thread(runnable, "delivery-" + threadIndex.incrementAndGet());
@@ -88,7 +91,8 @@ public class DeliveryWorker {
         } catch (IllegalArgumentException e) {
             log.error("worker {} delivery={} secret decrypt failed, recording failure",
                     IDENTITY, delivery.id());
-            recordFailure(delivery, null, "secret decrypt failed");
+            recordFailure(delivery, java.time.Instant.now(),
+                    new DeliverySender.Outcome(false, null, "secret decrypt failed", 0));
             return;
         }
 
@@ -96,14 +100,14 @@ public class DeliveryWorker {
                 IDENTITY, delivery.id(), delivery.eventId(), delivery.endpointId(),
                 delivery.attempt(), properties.maxAttempts());
 
+        java.time.Instant startedAt = java.time.Instant.now();
         DeliverySender.Outcome outcome = sender.send(
                 payload.url(), secret, payload.body(),
                 delivery.eventId().toString(), delivery.id().toString(),
                 Duration.ofMillis(properties.requestTimeoutMs()));
 
         if (outcome.success()) {
-            int updated = repository.markDelivered(delivery.id(), delivery.attempt(), outcome.httpStatus());
-            if (updated == 0) {
+            if (!recordAttempt(delivery, startedAt, outcome, "delivered")) {
                 log.warn("worker {} stale outcome dropped delivery={} attempt={} (delivered)",
                         IDENTITY, delivery.id(), delivery.attempt());
                 return;
@@ -112,20 +116,46 @@ public class DeliveryWorker {
                     IDENTITY, delivery.id(), delivery.attempt(), properties.maxAttempts(),
                     outcome.httpStatus(), outcome.elapsedMs());
         } else {
-            recordFailure(delivery, outcome.httpStatus(), outcome.error());
-            log.info("worker {} attempt delivery={} attempt={}/{} -> {} ({} ms) {}",
-                    IDENTITY, delivery.id(), delivery.attempt(), properties.maxAttempts(),
-                    outcome.httpStatus() == null ? "-" : outcome.httpStatus(),
-                    outcome.elapsedMs(), outcome.error());
+            recordFailure(delivery, startedAt, outcome);
         }
     }
 
-    private void recordFailure(DeliveryRepository.Claimed delivery, Integer httpStatus, String error) {
+    /**
+     * Applies the outcome and records the attempt in one transaction. If the fencing token
+     * rejects the outcome, the attempt row is not written either: an attempt we do not own
+     * must not appear in history.
+     *
+     * @return true when the outcome was applied
+     */
+    private boolean recordAttempt(DeliveryRepository.Claimed delivery, java.time.Instant startedAt,
+                                  DeliverySender.Outcome outcome, String attemptOutcome) {
+        return transaction.execute(status -> {
+            int updated = "delivered".equals(attemptOutcome)
+                    ? repository.markDelivered(delivery.id(), delivery.attempt(), outcome.httpStatus())
+                    : repository.markFailed(delivery.id(), delivery.attempt(),
+                            properties.maxAttempts(), pendingDelayMs(delivery),
+                            outcome.httpStatus(), outcome.error());
+            if (updated == 0) {
+                status.setRollbackOnly();
+                return false;
+            }
+            repository.insertAttempt(delivery.id(), delivery.attempt(), startedAt,
+                    outcome.elapsedMs(), outcome.httpStatus(), outcome.error(), attemptOutcome);
+            return true;
+        });
+    }
+
+    private long pendingDelayMs(DeliveryRepository.Claimed delivery) {
         boolean exhausted = delivery.attempt() >= properties.maxAttempts();
-        long delayMs = exhausted ? 0 : backoff.delayAfter(delivery.attempt()).toMillis();
-        int updated = repository.markFailed(
-                delivery.id(), delivery.attempt(), properties.maxAttempts(), delayMs, httpStatus, error);
-        if (updated == 0) {
+        return exhausted ? 0 : backoff.delayAfter(delivery.attempt()).toMillis();
+    }
+
+    private void recordFailure(DeliveryRepository.Claimed delivery, java.time.Instant startedAt,
+                               DeliverySender.Outcome outcome) {
+        boolean applied = recordAttempt(delivery, startedAt, outcome, "failed");
+        boolean exhausted = delivery.attempt() >= properties.maxAttempts();
+        long delayMs = pendingDelayMs(delivery);
+        if (!applied) {
             log.warn("worker {} stale outcome dropped delivery={} attempt={} (failed)",
                     IDENTITY, delivery.id(), delivery.attempt());
             return;

@@ -27,11 +27,18 @@ public abstract class PostgresSupport {
                 .migrate();
     }
 
+    protected javax.sql.DataSource dataSource() {
+        return new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+
     protected JdbcClient jdbc() {
-        org.springframework.jdbc.datasource.DriverManagerDataSource ds =
-                new org.springframework.jdbc.datasource.DriverManagerDataSource(
-                        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        return JdbcClient.create(ds);
+        return JdbcClient.create(dataSource());
+    }
+
+    protected org.springframework.transaction.support.TransactionTemplate transactionTemplate() {
+        return new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(dataSource()));
     }
 
     protected void truncateAll() {

@@ -206,7 +206,8 @@ class DeliveryIT extends PostgresSupport {
                 new Backoff(Duration.ofMillis(properties.backoffBaseMs()),
                         Duration.ofMillis(properties.backoffCapMs()),
                         properties.maxAttempts(), ThreadLocalRandom.current()),
-                properties);
+                properties,
+                transactionTemplate());
 
         long deadline = System.currentTimeMillis() + 30_000;
         while (System.currentTimeMillis() < deadline) {
