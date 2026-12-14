@@ -92,7 +92,7 @@ public class DeliveryWorker {
             log.error("worker {} delivery={} secret decrypt failed, recording failure",
                     IDENTITY, delivery.id());
             recordFailure(delivery, java.time.Instant.now(),
-                    new DeliverySender.Outcome(false, null, "secret decrypt failed", 0));
+                    new DeliverySender.Outcome(false, true, null, "secret decrypt failed", 0));
             return;
         }
 
@@ -129,12 +129,15 @@ public class DeliveryWorker {
      */
     private boolean recordAttempt(DeliveryRepository.Claimed delivery, java.time.Instant startedAt,
                                   DeliverySender.Outcome outcome, String attemptOutcome) {
+        // A permanent failure (410) skips the retry ladder and goes straight to dead.
+        boolean exhausted = outcome.permanent() || delivery.attempt() >= properties.maxAttempts();
+        long delayMs = exhausted ? 0 : backoff.delayAfter(delivery.attempt()).toMillis();
         return transaction.execute(status -> {
             int updated = "delivered".equals(attemptOutcome)
                     ? repository.markDelivered(delivery.id(), delivery.attempt(), outcome.httpStatus())
                     : repository.markFailed(delivery.id(), delivery.attempt(),
-                            properties.maxAttempts(), pendingDelayMs(delivery),
-                            outcome.httpStatus(), outcome.error());
+                            exhausted ? delivery.attempt() : properties.maxAttempts(),
+                            delayMs, outcome.httpStatus(), outcome.error());
             if (updated == 0) {
                 status.setRollbackOnly();
                 return false;
@@ -145,24 +148,20 @@ public class DeliveryWorker {
         });
     }
 
-    private long pendingDelayMs(DeliveryRepository.Claimed delivery) {
-        boolean exhausted = delivery.attempt() >= properties.maxAttempts();
-        return exhausted ? 0 : backoff.delayAfter(delivery.attempt()).toMillis();
-    }
-
     private void recordFailure(DeliveryRepository.Claimed delivery, java.time.Instant startedAt,
                                DeliverySender.Outcome outcome) {
+        boolean exhausted = outcome.permanent() || delivery.attempt() >= properties.maxAttempts();
+        long delayMs = exhausted ? 0 : backoff.delayAfter(delivery.attempt()).toMillis();
         boolean applied = recordAttempt(delivery, startedAt, outcome, "failed");
-        boolean exhausted = delivery.attempt() >= properties.maxAttempts();
-        long delayMs = pendingDelayMs(delivery);
         if (!applied) {
             log.warn("worker {} stale outcome dropped delivery={} attempt={} (failed)",
                     IDENTITY, delivery.id(), delivery.attempt());
             return;
         }
         if (exhausted) {
-            log.info("worker {} attempt delivery={} attempt={}/{} attempts exhausted -> dead",
-                    IDENTITY, delivery.id(), delivery.attempt(), properties.maxAttempts());
+            log.info("worker {} attempt delivery={} attempt={}/{} {} -> dead",
+                    IDENTITY, delivery.id(), delivery.attempt(), properties.maxAttempts(),
+                    outcome.permanent() ? "permanent failure" : "attempts exhausted");
         } else {
             log.info("worker {} delivery={} retry_in={}ms", IDENTITY, delivery.id(), delayMs);
         }

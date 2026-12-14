@@ -151,6 +151,50 @@ class DeliveryIT extends PostgresSupport {
     }
 
     @Test
+    void goneIsPermanentAndSkipsTheRetryLadder() {
+        handler("/gone", 410, Integer.MAX_VALUE);
+        UUID id = registerAndFanOut("/gone");
+
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 5, 50, 200, 2_000, 7_000, 20_000, 50, 5_000));
+
+        // Exactly one attempt: 410 means stop, not retry four more times.
+        assertThat(counts.get("/gone").get()).isEqualTo(1);
+        Map<String, Object> row = row(id);
+        assertThat(row.get("status")).isEqualTo("dead");
+        assertThat(row.get("attempt_count")).isEqualTo(1);
+        assertThat((String) row.get("last_error")).contains("410");
+    }
+
+    @Test
+    void otherClientErrorsAreStillRetried() {
+        handler("/forbidden", 403, Integer.MAX_VALUE);
+        UUID id = registerAndFanOut("/forbidden");
+
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 3, 10, 30, 2_000, 7_000, 20_000, 20, 5_000));
+
+        assertThat(counts.get("/forbidden").get()).isEqualTo(3);
+        assertThat(row(id).get("status")).isEqualTo("dead");
+    }
+
+    @Test
+    void attemptsArePersistedForEveryTry() {
+        handler("/retry-attempts", 500, Integer.MAX_VALUE);
+        UUID id = registerAndFanOut("/retry-attempts");
+
+        runWorkerUntilTerminal(id, new WorkerProperties(1, 3, 10, 30, 2_000, 7_000, 20_000, 20, 5_000));
+
+        Integer attempts = jdbc().sql("SELECT count(*) FROM delivery_attempts WHERE delivery_id = ?")
+                .param(id).query(Integer.class).single();
+        assertThat(attempts).isEqualTo(3);
+        List<Map<String, Object>> rows = jdbc().sql("""
+                SELECT attempt, http_status, outcome FROM delivery_attempts
+                WHERE delivery_id = ? ORDER BY attempt
+                """).param(id).query().listOfRows();
+        assertThat(rows).extracting(r -> r.get("http_status")).containsExactly(500, 500, 500);
+        assertThat(rows).extracting(r -> r.get("outcome")).containsExactly("failed", "failed", "failed");
+    }
+
+    @Test
     void timeoutIsClassifiedAndRetried() {
         // Accepts the connection but never answers.
         server.createContext("/hang", exchange -> {

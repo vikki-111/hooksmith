@@ -52,9 +52,13 @@ public class DeliverySender {
             long elapsedMs = (System.nanoTime() - start) / 1_000_000;
             int status = response.statusCode();
             if (status >= 200 && status < 300) {
-                return new Outcome(true, status, null, elapsedMs);
+                return new Outcome(true, false, status, null, elapsedMs);
             }
-            return new Outcome(false, status, "HTTP " + status, elapsedMs);
+            // 410 Gone is the receiver explicitly saying "stop sending this". Every other
+            // non-2xx is retried (SPEC 7), including other 4xx.
+            boolean permanent = status == 410;
+            return new Outcome(false, permanent, status,
+                    permanent ? "HTTP 410 Gone (permanent)" : "HTTP " + status, elapsedMs);
         } catch (java.util.concurrent.TimeoutException e) {
             return failure("HttpTimeoutException: request exceeded " + requestTimeout.toMillis() + " ms", start);
         } catch (java.util.concurrent.ExecutionException e) {
@@ -69,7 +73,7 @@ public class DeliverySender {
 
     private Outcome failure(String error, long start) {
         long elapsedMs = (System.nanoTime() - start) / 1_000_000;
-        return new Outcome(false, null, truncate(error), elapsedMs);
+        return new Outcome(false, false, null, truncate(error), elapsedMs);
     }
 
     private static String describe(Throwable t) {
@@ -103,10 +107,12 @@ public class DeliverySender {
 
     /**
      * @param success      true for 2xx
+     * @param permanent    true only for 410: do not retry, go straight to dead
      * @param httpStatus   response code, or null when no response arrived
      * @param error        classification for failures, null on success
      * @param elapsedMs    wall time of the attempt
      */
-    public record Outcome(boolean success, Integer httpStatus, String error, long elapsedMs) {
+    public record Outcome(boolean success, boolean permanent, Integer httpStatus,
+                          String error, long elapsedMs) {
     }
 }
