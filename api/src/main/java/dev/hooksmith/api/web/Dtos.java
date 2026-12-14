@@ -74,6 +74,29 @@ public final class Dtos {
     public record EventDetail(EventView event, List<DeliveryView> deliveries) {
     }
 
+    public record PlatformStatus(
+            String status,
+            String message,
+            Instant lastHeartbeat,
+            int backlog,
+            int inFlight,
+            int dead,
+            Instant oldestDue) {
+    }
+
+    public record DeliveryStateView(
+            UUID id,
+            UUID eventId,
+            String eventType,
+            UUID endpointId,
+            String endpointUrl,
+            String status,
+            int attemptCount,
+            Integer lastStatus,
+            String lastError,
+            Instant createdAt) {
+    }
+
     public record ErrorResponse(String error) {
     }
 

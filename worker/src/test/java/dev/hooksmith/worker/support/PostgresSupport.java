@@ -43,7 +43,7 @@ public abstract class PostgresSupport {
 
     protected void truncateAll() {
         JdbcClient jdbc = jdbc();
-        jdbc.sql("TRUNCATE deliveries, events, endpoints RESTART IDENTITY CASCADE").update();
+        jdbc.sql("TRUNCATE delivery_attempts, deliveries, events, endpoints, worker_heartbeat RESTART IDENTITY CASCADE").update();
     }
 
     protected UUID insertEndpoint(String url) {

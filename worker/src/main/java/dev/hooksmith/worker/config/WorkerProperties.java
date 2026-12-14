@@ -13,5 +13,6 @@ public record WorkerProperties(
         long leaseMs,
         long pollMs,
         long reclaimMs,
-        int perEndpointLimit) {
+        int perEndpointLimit,
+        long heartbeatMs) {
 }
