@@ -42,6 +42,32 @@ public final class Dtos {
             Instant nextAttemptAt,
             Instant claimedAt,
             Instant deliveredAt,
+            Instant createdAt,
+            UUID replayOf,
+            Instant replayedAt) {
+    }
+
+    public record AttemptView(
+            int attempt,
+            Instant startedAt,
+            int durationMs,
+            Integer httpStatus,
+            String error,
+            String outcome) {
+    }
+
+    public record ReplayResponse(UUID deliveryId, UUID replayOf, String status) {
+    }
+
+    public record DeadDeliveryView(
+            UUID deliveryId,
+            UUID eventId,
+            String eventType,
+            UUID endpointId,
+            String endpointUrl,
+            int attemptCount,
+            Integer lastStatus,
+            String lastError,
             Instant createdAt) {
     }
 

@@ -56,7 +56,7 @@ public class EventRepository {
         return jdbc.sql("""
                 SELECT d.id, d.endpoint_id, e.url AS endpoint_url, d.status, d.attempt_count,
                        d.last_status, d.last_error, d.next_attempt_at, d.claimed_at,
-                       d.delivered_at, d.created_at
+                       d.delivered_at, d.created_at, d.replay_of, d.replayed_at
                 FROM deliveries d
                 JOIN endpoints e ON e.id = d.endpoint_id
                 WHERE d.event_id = ?
@@ -74,6 +74,92 @@ public class EventRepository {
                         instant(rs, "next_attempt_at"),
                         instant(rs, "claimed_at"),
                         instant(rs, "delivered_at"),
+                        instant(rs, "created_at"),
+                        rs.getObject("replay_of", UUID.class),
+                        instant(rs, "replayed_at")))
+                .list();
+    }
+
+    public java.util.List<AttemptRow> findAttempts(UUID deliveryId) {
+        return jdbc.sql("""
+                SELECT attempt, started_at, duration_ms, http_status, error, outcome
+                FROM delivery_attempts
+                WHERE delivery_id = ?
+                ORDER BY attempt
+                """)
+                .param(deliveryId)
+                .query((rs, n) -> new AttemptRow(
+                        rs.getInt("attempt"),
+                        instant(rs, "started_at"),
+                        rs.getInt("duration_ms"),
+                        (Integer) rs.getObject("http_status"),
+                        rs.getString("error"),
+                        rs.getString("outcome")))
+                .list();
+    }
+
+    public DeliveryState findDelivery(UUID deliveryId) {
+        return jdbc.sql("""
+                SELECT d.id, d.event_id, d.endpoint_id, e.url AS endpoint_url, d.status,
+                       d.attempt_count, d.last_status, d.last_error, d.created_at
+                FROM deliveries d
+                JOIN endpoints e ON e.id = d.endpoint_id
+                WHERE d.id = ?
+                """)
+                .param(deliveryId)
+                .query((rs, n) -> new DeliveryState(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("event_id", UUID.class),
+                        rs.getObject("endpoint_id", UUID.class),
+                        rs.getString("endpoint_url"),
+                        rs.getString("status"),
+                        rs.getInt("attempt_count"),
+                        (Integer) rs.getObject("last_status"),
+                        rs.getString("last_error"),
+                        instant(rs, "created_at")))
+                .optional()
+                .orElse(null);
+    }
+
+    /** SCOPE R2: a replay is a new delivery row for the same event and endpoint. */
+    public UUID replay(UUID deadDeliveryId) {
+        return jdbc.sql("""
+                INSERT INTO deliveries
+                    (id, event_id, endpoint_id, status, attempt_count, next_attempt_at,
+                     created_at, replay_of, replayed_at)
+                SELECT gen_random_uuid(), event_id, endpoint_id, 'pending', 0, now(),
+                       now(), id, now()
+                FROM deliveries
+                WHERE id = ? AND status = 'dead'
+                RETURNING id
+                """)
+                .param(deadDeliveryId)
+                .query(UUID.class)
+                .optional()
+                .orElse(null);
+    }
+
+    public java.util.List<DeliveryState> findDead(int limit) {
+        return jdbc.sql("""
+                SELECT d.id, d.event_id, d.endpoint_id, e.url AS endpoint_url, d.status,
+                       d.attempt_count, d.last_status, d.last_error, d.created_at
+                FROM deliveries d
+                JOIN endpoints e ON e.id = d.endpoint_id
+                JOIN events ev ON ev.id = d.event_id
+                WHERE d.status = 'dead'
+                ORDER BY d.created_at DESC
+                LIMIT ?
+                """)
+                .param(limit)
+                .query((rs, n) -> new DeliveryState(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("event_id", UUID.class),
+                        rs.getObject("endpoint_id", UUID.class),
+                        rs.getString("endpoint_url"),
+                        rs.getString("status"),
+                        rs.getInt("attempt_count"),
+                        (Integer) rs.getObject("last_status"),
+                        rs.getString("last_error"),
                         instant(rs, "created_at")))
                 .list();
     }
@@ -98,6 +184,17 @@ public class EventRepository {
             Instant nextAttemptAt,
             Instant claimedAt,
             Instant deliveredAt,
-            Instant createdAt) {
+            Instant createdAt,
+            UUID replayOf,
+            Instant replayedAt) {
+    }
+
+    public record AttemptRow(int attempt, Instant startedAt, int durationMs,
+                             Integer httpStatus, String error, String outcome) {
+    }
+
+    public record DeliveryState(UUID id, UUID eventId, UUID endpointId, String endpointUrl,
+                                String status, int attemptCount, Integer lastStatus,
+                                String lastError, Instant createdAt) {
     }
 }

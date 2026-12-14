@@ -99,7 +99,7 @@ class EventController {
         return new Dtos.DeliveryView(
                 row.id(), row.endpointId(), row.endpointUrl(), row.status(), row.attemptCount(),
                 row.lastStatus(), row.lastError(), row.nextAttemptAt(), row.claimedAt(),
-                row.deliveredAt(), row.createdAt());
+                row.deliveredAt(), row.createdAt(), row.replayOf(), row.replayedAt());
     }
 }
 
