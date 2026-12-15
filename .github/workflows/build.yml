@@ -72,12 +72,20 @@ jobs:
             type=sha,format=short
             type=raw,value=latest,enable={{is_default_branch}}
 
-      # Single-arch by design: the box is Graviton (t4g), and building only arm64 halves
-      # build time. Widen to multi-arch if a Fargate (x86) deploy is ever needed.
+      # The jar is built here, once, on the runner's native platform, then copied into an
+      # arm64 runtime image. Building Maven inside the image works (Dockerfile) but makes every
+      # build depend on resolving the full dependency tree inside the container, which is slow
+      # and fails hard when the registry is unhappy.
+      - name: Build jars
+        run: mvn -B -DskipTests package
+
+      # Single-arch by design: the box is Graviton (t4g). Widen to multi-arch only if a
+      # Fargate (x86) deploy is ever needed.
       - name: Build and push arm64
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: Dockerfile.runtime
           platforms: linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

@@ -1,0 +1,12 @@
+# Keep the build context small. Without this, target/ (jars), .git and logs are all sent to
+# the daemon on every build, which dominates build time on a slow connection.
+.git
+.github
+**/target
+logs
+backups
+demo/__pycache__
+**/__pycache__
+*.md
+.env
+docs

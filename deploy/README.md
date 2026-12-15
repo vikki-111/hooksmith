@@ -75,8 +75,19 @@ Repository secrets:
 | `DEPLOY_SSH_KEY` | private key for that user |
 | `DEPLOY_HOST_KEY` | output of `ssh-keyscan <eip>` |
 
-Make the two ghcr packages **public** (Package settings → Change visibility). That is what
-removes the need for registry credentials on the server.
+Make the two ghcr packages **public** (GitHub → your profile → Packages → the package →
+Package settings → Change visibility → Public). This is the step most likely to be missed.
+
+If the packages stay private, `docker compose pull` on the box fails with
+`denied: denied` or `unauthorized`, which looks like a registry outage. The fix is either
+making them public, or adding a classic PAT with `read:packages` on the box:
+
+```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u vikki-111 --password-stdin
+```
+
+A public package plus no login on the server is the simplest thing that works, and this repo is
+already public.
 
 Deploy is `docker compose pull && docker compose up -d`. Nothing is copied over SSH except the
 command.
