@@ -430,7 +430,9 @@ WHERE status = 'sending'
 RETURNING id, attempt_count, status;
 ```
 
-Lease duration: **20 s**. The worst-case request budget is 7 s; `claimed_at` starts ticking at claim, and the send starts when a pool thread picks the row up, so the honest comparison is not `2 × 7 s`. 20 s leaves 13 s of slack over one request and is still comfortably above any two overlapping calls. Worst-case crash recovery is lease 20 s + reclaim interval 5 s = 25 s.
+Lease duration: **20 s**, and the worker refuses to start if the lease is shorter than the connect plus request timeout: a lease below one request's budget reclaims healthy in-flight attempts, turning "slow" into "dead".
+
+The worst-case request budget is 7 s. `claimed_at` starts ticking at claim and the send starts when a pool thread picks the row up, so the honest comparison is not `2 × 7 s`; the pool claims only into free slots, which keeps that gap near zero. 20 s leaves 13 s of slack over one request. Worst-case crash recovery is lease 20 s + reclaim interval 5 s = 25 s.
 
 If the crashed attempt was the final attempt (`attempt_count = 5`), the reclaimer marks the delivery `dead`: the attempt budget is spent, and we cannot know whether the receiver processed it. If it was not final, the row returns to `pending` with `next_attempt_at = now()`, and the duplicate attempt is counted as the next attempt.
 
