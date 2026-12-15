@@ -1,12 +1,14 @@
-# Keep the build context small. Without this, target/ (jars), .git and logs are all sent to
-# the daemon on every build, which dominates build time on a slow connection.
+# Keep the build context small: .git, logs, docs and test output do not belong in an image.
+# target/ is excluded *except* the jars, because Dockerfile.runtime copies a prebuilt jar in.
 .git
 .github
-**/target
 logs
 backups
 demo/__pycache__
 **/__pycache__
 *.md
-.env
 docs
+.env
+
+**/target/*
+!**/target/*.jar
