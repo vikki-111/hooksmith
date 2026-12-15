@@ -9,7 +9,11 @@ import urllib.error
 import urllib.request
 
 API = os.environ.get("HOOKSMITH_API", "http://localhost:8080")
+# Where the driver reaches the receiver (host side).
 RECEIVER = os.environ.get("HOOKSMITH_RECEIVER", "http://localhost:9000")
+# Where the *worker* reaches the receiver. Inside containers this is the compose service name;
+# on the EC2 box the worker calls real public URLs, so this is never used there.
+WORKER_RECEIVER = os.environ.get("HOOKSMITH_WORKER_RECEIVER", RECEIVER)
 SECRET = os.environ.get("HOOKSMITH_DEMO_SECRET", "")
 
 
@@ -58,12 +62,13 @@ def wait_terminal(event_id, timeout=120):
     raise SystemExit(f"event {event_id} did not reach terminal state: {last}")
 
 
-def register(url):
+def register(path):
+    """Registers one endpoint. `path` is like "/good"; the stored URL is worker-reachable."""
+    url = WORKER_RECEIVER + path
     status, body = call("POST", f"{API}/endpoints", {"url": url})
     if status != 201:
         raise SystemExit(f"register failed: {status} {body}")
     # The receiver verifies independently against the secret the API minted.
-    path = "/" + url.rsplit("/", 1)[-1]
     tell_receiver(path, body["secret"])
     return body
 
@@ -95,8 +100,8 @@ def main():
     except (urllib.error.URLError, ConnectionError) as e:
         raise SystemExit(f"receiver is not reachable at {RECEIVER}: {e}")
 
-    good = register(f"{RECEIVER}/good")
-    flaky = register(f"{RECEIVER}/flaky")
+    good = register("/good")
+    flaky = register("/flaky")
     print(f"registered good={good['id']}")
     print(f"registered flaky={flaky['id']}")
 
@@ -104,7 +109,7 @@ def main():
     print(f"\nevent A = {event_a['id']} ({event_a['deliveries']} deliveries)")
     detail_a = wait_terminal(event_a["id"])
 
-    graveyard = register(f"{RECEIVER}/graveyard")
+    graveyard = register("/graveyard")
     print(f"registered graveyard={graveyard['id']}")
 
     event_b = ingest("invoice.paid", {"invoice_id": 7})

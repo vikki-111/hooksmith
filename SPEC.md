@@ -673,6 +673,28 @@ To watch live: `tail -f logs/worker.log` in another terminal.
 
 ---
 
+## 13.3 Deployment (milestone 3)
+
+The deployed shape is one EC2 `t4g.small` (Graviton, 2 GB) running Postgres, the api, and the
+worker as three containers, with an Elastic IP.
+
+- **The Elastic IP is a contract requirement.** Customers allowlist the sender address, so the
+  worker must have a stable egress IP. This is why the single instance wins over a load-balanced
+  Fargate deployment, which would need a NAT gateway to match it.
+- **Failure granularity is the instance.** At-least-once delivery holds while the box is up. The
+  claim, lease, and fencing logic is unchanged; there is no redundancy above a single node.
+- **Images, not jars, are the deploy artifact.** GitHub Actions builds `linux/arm64` images and
+  pushes them to ghcr; the box does `docker compose pull && up -d`.
+- **Secrets** come from SSM Parameter Store at provision time into a mode-600 `.env`; they are
+  never in the repository or the image.
+- **Backups** are a nightly `pg_dump` to S3 via a systemd timer. A single node has no managed
+  backups, so this is the only recovery path.
+- **Budget:** ~$18/month of credits. The Free plan closes after six months, so an always-live
+  deployment eventually requires the Paid plan; see `deploy/README.md` for the lifecycle.
+
+Fargate + RDS + API Gateway is a separate, time-boxed exercise (`docs/FARGATE-DAY.md`) whose
+output is scripts and evidence, not a running environment.
+
 ## 14. Deferred / out of scope
 
 Shipped in milestone 2: manual replay, per-attempt history, per-endpoint in-flight isolation,

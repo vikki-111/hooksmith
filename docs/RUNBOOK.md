@@ -113,6 +113,22 @@ ORDER BY a.attempt;
 
 Attempt history is written in the same transaction as the outcome, so the two never disagree.
 
+## The instance is the failure domain
+
+On the single-node deployment, "the worker is down" and "the box is down" are different
+incidents with the same symptom.
+
+- `docker compose ps` distinguishes them: if Postgres is up but the worker is not, it is a
+  container problem; if nothing answers, it is the instance.
+- While the instance is down, events cannot be ingested either, because the api is on the same
+  box. Customers see connection failures, not silent acceptance. That is honest but it is a
+  hard stop.
+- On restart, `restart: unless-stopped` brings the containers back and leases recover any
+  delivery that was mid-flight. The duplicate risk is unchanged.
+
+The one thing that is *not* recoverable from the box itself is the database volume. That is what
+the nightly S3 dump exists for; see "Restore" in `deploy/README.md`.
+
 ## Known limits of this deployment
 
 - No authentication. Anything that reaches the api can register endpoints and read state.

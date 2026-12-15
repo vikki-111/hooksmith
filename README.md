@@ -45,7 +45,8 @@ python3 demo/failures.py status          # liveness reporting
 ## Run the demo
 
 ```bash
-./scripts/demo.sh --assert
+./scripts/demo.sh --assert          # builds and runs the real containers
+./scripts/demo.sh --assert --local  # jars on the host, faster iteration
 ```
 
 This starts Postgres, a receiver on `:9000`, the api on `:8080`, and the worker, then drives:
@@ -95,10 +96,20 @@ To verify: reject timestamps outside 300 s, recompute the HMAC over the raw body
 core/    signer, backoff, secret cipher, status enum, Flyway migration
 api/     endpoint registration, ingestion, delivery status
 worker/  claim loop, HTTP delivery, retry policy, lease reclaimer
-demo/    independent Python receiver and demo driver
+demo/    independent Python receiver, demo driver, failure scenarios
+deploy/  EC2 provisioning, backups, CloudWatch, remote deploy script
 ```
 
-Postgres is the only container. `docker-compose.yml` runs it; the services run on the host.
+`Dockerfile` builds both services from one multi-stage recipe (`--build-arg MODULE=api|worker`).
+`docker-compose.yml` runs all three containers. The deployed target is a single `t4g.small`;
+see `deploy/README.md`.
+
+## Stable sender IP
+
+Customers allowlist the address that sends their webhooks, so the outbound IP is part of the
+contract, not an infrastructure detail. The EC2 deployment attaches an Elastic IP for exactly
+this reason: the worker always calls from one address. A deployment without a stable egress IP
+breaks every customer who has an allowlist.
 
 ## Design
 

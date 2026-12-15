@@ -1,0 +1,20 @@
+# Runtime-only image, for building when Maven Central is slow or unavailable.
+# The jar is built on the host first:  mvn -DskipTests package
+#
+#   docker build -f Dockerfile.runtime --platform linux/arm64 \
+#     --build-arg MODULE=api --build-arg JVM_HEAP=512m -t hooksmith-api .
+FROM eclipse-temurin:21-jre-alpine
+
+ARG MODULE
+ARG JVM_HEAP=512m
+ENV MODULE=${MODULE} \
+    JVM_HEAP=${JVM_HEAP} \
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC"
+
+RUN addgroup -S hooksmith && adduser -S -G hooksmith hooksmith
+WORKDIR /app
+
+COPY ${MODULE}/target/${MODULE}-0.1.0-SNAPSHOT.jar /app/app.jar
+
+USER hooksmith
+ENTRYPOINT ["sh", "-c", "exec java -Xmx${JVM_HEAP} -jar /app/app.jar"]

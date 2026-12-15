@@ -4,11 +4,87 @@ services:
     environment:
       POSTGRES_DB: hooksmith
       POSTGRES_USER: hooksmith
-      POSTGRES_PASSWORD: hooksmith
+      POSTGRES_PASSWORD: ${HOOKSMITH_DB_PASSWORD:-hooksmith}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - max_connections=60
+      - -c
+      - effective_cache_size=768MB
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U hooksmith -d hooksmith"]
-      interval: 2s
+      interval: 5s
       timeout: 3s
-      retries: 15
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    image: ${REGISTRY:-ghcr.io/vikki-111}/hooksmith-api:${TAG:-latest}
+    build:
+      context: .
+      args:
+        MODULE: api
+        JVM_HEAP: 512m
+    environment:
+      HOOKSMITH_DB_URL: jdbc:postgresql://postgres:5432/hooksmith
+      HOOKSMITH_DB_USER: hooksmith
+      HOOKSMITH_DB_PASSWORD: ${HOOKSMITH_DB_PASSWORD:-hooksmith}
+      HOOKSMITH_SECRET_KEY: ${HOOKSMITH_SECRET_KEY:-}
+      HOOKSMITH_API_PORT: 8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  worker:
+    image: ${REGISTRY:-ghcr.io/vikki-111}/hooksmith-worker:${TAG:-latest}
+    build:
+      context: .
+      args:
+        MODULE: worker
+        JVM_HEAP: 384m
+    environment:
+      HOOKSMITH_DB_URL: jdbc:postgresql://postgres:5432/hooksmith
+      HOOKSMITH_DB_USER: hooksmith
+      HOOKSMITH_DB_PASSWORD: ${HOOKSMITH_DB_PASSWORD:-hooksmith}
+      HOOKSMITH_SECRET_KEY: ${HOOKSMITH_SECRET_KEY:-}
+      HOOKSMITH_WORKER_POOL: 8
+      HOOKSMITH_PER_ENDPOINT_LIMIT: 2
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+  # Only used by the demo. Not part of the production stack: on EC2 the worker calls real
+  # customer URLs, so there is no co-located receiver.
+  demo-receiver:
+    profiles: ["demo"]
+    image: python:3.12-alpine
+    working_dir: /demo
+    volumes:
+      - ./demo:/demo:ro
+    command: ["python3", "receiver.py"]
+    environment:
+      HOOKSMITH_DEMO_PORT: 9000
+    ports:
+      - "9000:9000"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

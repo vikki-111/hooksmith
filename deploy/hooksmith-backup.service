@@ -1,0 +1,11 @@
+[Unit]
+Description=Hooksmith nightly Postgres backup to S3
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/hooksmith/.env
+Environment=HOOKSMITH_BACKUP_BUCKET=hooksmith-backups-REPLACE_ME
+ExecStart=/usr/local/bin/hooksmith-backup
+User=root
