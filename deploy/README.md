@@ -117,6 +117,24 @@ Verify the restore path once. A backup that has never been restored is a hypothe
 
 `docs/RUNBOOK.md` is the incident guide; it applies unchanged.
 
+## Memory budget
+
+The box has 2 GB and the three services share it. The heap caps are set in the compose file rather than in a deploy script, so the budget is visible where the containers are defined:
+
+| Service | `-Xmx` | Notes |
+|---|---|---|
+| api | 512m | Tomcat + Flyway at startup |
+| worker | 384m | 8 delivery threads, mostly I/O |
+| postgres | ~500m | `shared_buffers=256MB`, 60 connections, no JIT |
+
+If `mem_used_percent` sits near 85%, the first lever is the worker pool (`HOOKSMITH_WORKER_POOL`), not the heap: the worker is I/O-bound, and fewer threads costs throughput you do not need.
+
+## The lease and slow receivers
+
+The worker refuses to start if `HOOKSMITH_LEASE_MS` is below the connect plus request timeout. This was found while building the containerized failure demo: a 5 s receiver against a 4 s lease caused a *healthy* retry to be reclaimed mid-call and the delivery to be marked dead for being slow.
+
+Do not shorten the lease to make a demo move faster. Shorten the receiver delay instead, or raise the request timeout deliberately and keep the lease above it.
+
 ## Free-tier reality
 
 The Free plan gives up to $200 of credits and **the account closes after 6 months**. A project

@@ -104,6 +104,15 @@ deploy/  EC2 provisioning, backups, CloudWatch, remote deploy script
 `docker-compose.yml` runs all three containers. The deployed target is a single `t4g.small`;
 see `deploy/README.md`.
 
+## Deployment
+
+`deploy/README.md` covers the live target: one `t4g.small` running the three containers behind
+an Elastic IP, with images built in GitHub Actions and pulled on the box.
+
+```bash
+docker build --platform linux/arm64 --build-arg MODULE=api -t hooksmith-api .
+```
+
 ## Stable sender IP
 
 Customers allowlist the address that sends their webhooks, so the outbound IP is part of the
