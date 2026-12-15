@@ -21,7 +21,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Until the instance exists and the secrets are set, the honest outcome is "skipped",
+      # not a red build everyone learns to ignore. This is the repo's state until the EC2 box
+      # exists; see deploy/README.md.
+      - name: Check deployment configuration
+        id: config
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$KEY" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deployment secrets are not configured; skipping. See deploy/README.md."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Configure SSH
+        if: steps.config.outputs.ready == 'true'
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
@@ -30,6 +47,7 @@ jobs:
           chmod 644 ~/.ssh/known_hosts
 
       - name: Deploy
+        if: steps.config.outputs.ready == 'true'
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
           USER: ${{ secrets.DEPLOY_USER }}
@@ -39,6 +57,7 @@ jobs:
             "cd /opt/hooksmith && ./deploy/remote-deploy.sh '$TAG'"
 
       - name: Smoke test
+        if: steps.config.outputs.ready == 'true'
         env:
           HOST: ${{ secrets.DEPLOY_HOST }}
           USER: ${{ secrets.DEPLOY_USER }}
