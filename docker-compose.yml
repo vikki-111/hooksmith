@@ -64,6 +64,9 @@ services:
       HOOKSMITH_SECRET_KEY: ${HOOKSMITH_SECRET_KEY:-}
       HOOKSMITH_WORKER_POOL: 8
       HOOKSMITH_PER_ENDPOINT_LIMIT: 2
+      # Lowered for the failure demo; production default is 20s. See docs/RUNBOOK.md.
+      HOOKSMITH_LEASE_MS: ${HOOKSMITH_LEASE_MS:-20000}
+      HOOKSMITH_RECLAIM_MS: ${HOOKSMITH_RECLAIM_MS:-5000}
     depends_on:
       postgres:
         condition: service_healthy

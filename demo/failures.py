@@ -19,10 +19,30 @@ import time
 import urllib.error
 import urllib.request
 
+# Load the project .env if present, so the demo does not need secrets exported in every shell.
+# This mirrors what docker compose itself does.
+def _load_env():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(root, ".env")
+    if not os.path.exists(path):
+        return
+    with open(path) as handle:
+        for line in handle:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip())
+
+
+_load_env()
+
 API = os.environ.get("HOOKSMITH_API", "http://localhost:8080")
 RECEIVER = os.environ.get("HOOKSMITH_RECEIVER", "http://localhost:9000")
-WORKER_JAR = os.environ.get("HOOKSMITH_WORKER_JAR", "worker/target/worker-0.1.0-SNAPSHOT.jar")
-WORKER_LOG = "logs/worker-failure.log"
+# Where the *worker* reaches the receiver. In containers this is the compose service name.
+WORKER_RECEIVER = os.environ.get("HOOKSMITH_WORKER_RECEIVER", RECEIVER)
+COMPOSE = os.environ.get("HOOKSMITH_COMPOSE", "docker compose")
+WORKER_SERVICE = os.environ.get("HOOKSMITH_WORKER_SERVICE", "worker")
 
 
 def call(method, url, body=None, timeout=10):
@@ -43,7 +63,7 @@ def call(method, url, body=None, timeout=10):
 
 
 def register(name, secret=None):
-    status, body = call("POST", f"{API}/endpoints", {"url": f"{RECEIVER}/{name}"})
+    status, body = call("POST", f"{API}/endpoints", {"url": f"{WORKER_RECEIVER}/{name}"})
     if status != 201:
         raise SystemExit(f"register {name} failed: {status} {body}")
     status, _ = call("POST", f"{RECEIVER}/_secrets", {"path": f"/{name}", "secret": body["secret"]})
@@ -59,13 +79,20 @@ def ingest(kind, data=None):
     return body
 
 
-def delivery(event_id, delivery_id=None):
+def delivery(event_id, *, delivery_id=None, endpoint_id=None):
+    """One delivery for an event, scoped to a specific delivery or endpoint.
+
+    Scoping matters: a database reused across runs has endpoints from earlier runs, so an
+    event fans out to more deliveries than this run cares about.
+    """
     status, detail = call("GET", f"{API}/events/{event_id}")
     if status != 200:
         raise SystemExit(f"event lookup failed: {status} {detail}")
     rows = detail["deliveries"]
     if delivery_id:
         rows = [d for d in rows if d["id"] == delivery_id]
+    if endpoint_id:
+        rows = [d for d in rows if d["endpoint_id"] == endpoint_id]
     return rows[0] if rows else None
 
 
@@ -79,25 +106,79 @@ def wait_status(deadline_s, predicate, description):
     raise AssertionError(f"timed out waiting for {description}")
 
 
-def start_worker():
-    log = open(WORKER_LOG, "ab")
-    proc = subprocess.Popen(
-        ["java", "-jar", WORKER_JAR],
-        stdout=log, stderr=subprocess.STDOUT,
-        env={**os.environ,
-             "HOOKSMITH_SECRET_KEY": os.environ["HOOKSMITH_SECRET_KEY"],
-             "HOOKSMITH_LEASE_MS": "4000",
-             "HOOKSMITH_RECLAIM_MS": "1000"},
-        preexec_fn=os.setsid,
+def compose(*args, timeout=180, env=None):
+    return subprocess.run(
+        [*COMPOSE.split(), *args],
+        capture_output=True, text=True, timeout=timeout,
+        env={**os.environ, **(env or {})},
     )
-    return proc
 
 
-def stop_worker(proc):
-    if proc is None or proc.poll() is not None:
-        return
-    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-    proc.wait(timeout=10)
+def set_lease(lease_ms, reclaim_ms):
+    """Recreates the worker with a short lease. The demo cannot wait 20s per recovery."""
+    compose("up", "-d", "--no-deps", "--force-recreate", WORKER_SERVICE,
+            env={"HOOKSMITH_LEASE_MS": str(lease_ms), "HOOKSMITH_RECLAIM_MS": str(reclaim_ms)})
+
+
+def worker_container():
+    result = compose("ps", "-q", WORKER_SERVICE)
+    cid = result.stdout.strip().splitlines()
+    if not cid:
+        raise SystemExit("worker container not found; is the stack up?")
+    return cid[0]
+
+
+def start_worker(lease_ms=None, reclaim_ms=None):
+    """Starts the worker service. Returns a handle used by stop_worker."""
+    if lease_ms is not None:
+        set_lease(lease_ms, reclaim_ms or 1000)
+    else:
+        result = compose("start", WORKER_SERVICE)
+        if result.returncode != 0:
+            raise SystemExit(f"docker compose start {WORKER_SERVICE} failed: {result.stderr}")
+        result = compose("up", "-d", "--no-deps", WORKER_SERVICE)
+        if result.returncode != 0:
+            raise SystemExit(f"docker compose up {WORKER_SERVICE} failed: {result.stderr}")
+    # The demo needs a crash, not a restart. Re-enable the policy after starting.
+    subprocess.run(["docker", "update", "--restart=unless-stopped", worker_container()],
+                   capture_output=True, timeout=60)
+
+    # Wait for the app, not just the container: startup runs Flyway and the HTTP client.
+    cid = worker_container()
+    deadline = time.time() + 90
+    while time.time() < deadline:
+        state = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", cid],
+                               capture_output=True, text=True, timeout=30).stdout.strip()
+        if state == "true":
+            logs = subprocess.run(["docker", "logs", cid], capture_output=True,
+                                  text=True, timeout=30).stdout
+            if "Started WorkerApplication" in logs:
+                return cid
+        time.sleep(1)
+    raise SystemExit("worker did not start within 90s")
+
+
+def stop_worker(_handle=None):
+    """Simulates a crash: disable the restart policy, then SIGKILL.
+
+    `docker compose kill` alone is not a crash — `restart: unless-stopped` brings the
+    container straight back, and the demo would silently test nothing.
+    """
+    cid = worker_container()
+    subprocess.run(["docker", "update", "--restart=no", cid], capture_output=True, timeout=60)
+    subprocess.run(["docker", "kill", cid], capture_output=True, timeout=60)
+
+
+def reset_stack():
+    """Fresh database and receiver for each scenario.
+
+    A reused database keeps endpoints from earlier runs. Those endpoints share URLs with this
+    run, so registering a new secret overwrites theirs and their queued deliveries start
+    failing 401 — noise that has nothing to do with what is being tested.
+    """
+    compose("down", "-v", timeout=120)
+    compose("up", "-d", "--wait", "--wait-timeout", "240", timeout=300)
+    call("GET", f"{RECEIVER}/_reset")
 
 
 def require_up():
@@ -115,56 +196,53 @@ def require_up():
 
 
 def demo_kill_worker():
-    """A worker dies after the claim; the lease must recover it."""
-    call("GET", f"{RECEIVER}/_reset")
-    register("slow-recover")
-    # Make the receiver slow so the kill lands while the request is on the wire.
-    call("POST", f"{RECEIVER}/_mode", {"path": "/slow-recover", "status": 200, "delay_ms": 3000})
+    """A worker dies mid-delivery; the lease must recover it after the worker returns."""
+    endpoint = register("slow-recover")
+    # Slow enough that the request is still on the wire when the worker is killed.
+    call("POST", f"{RECEIVER}/_mode", {"path": "/slow-recover", "status": 200, "delay_ms": 5000})
     event = ingest("order.shipped", {"scenario": "kill-worker"})
+    mine = dict(endpoint_id=endpoint["id"])
 
-    worker = start_worker()
-    try:
-        wait_status(30, lambda: delivery(event["id"])["status"] == "sending",
-                    "the first attempt to start")
-        print("  claimed; killing the worker mid-flight")
-        stop_worker(worker)
-    finally:
-        stop_worker(worker)
+    start_worker(lease_ms=12000, reclaim_ms=1000)
+    wait_status(90, lambda: (lambda d: d and d["status"] == "sending")(
+        delivery(event["id"], **mine)), "the first attempt to start")
+    print("  claimed; killing the worker mid-flight")
+    stop_worker()
 
-    # While the worker is dead the delivery is stuck in sending.
-    stalled = delivery(event["id"])
-    print(f"  worker down, delivery is {stalled['status']} attempt={stalled['attempt_count']}")
-    assert stalled["status"] == "sending"
+    stuck = delivery(event["id"], **mine)
+    print(f"  worker dead, delivery is {stuck['status']} attempt={stuck['attempt_count']}")
+    if stuck["status"] != "sending":
+        raise AssertionError(f"expected sending after the kill, got {stuck['status']}")
 
-    worker = start_worker()
-    try:
-        final = wait_status(120, lambda: (lambda d: d if d["status"] == "delivered" else None)(
-            delivery(event["id"])), "the reclaimed delivery to be delivered")
-        print(f"  recovered: status={final['status']} attempts={final['attempt_count']}")
+    start_worker(lease_ms=12000, reclaim_ms=1000)
+    final = wait_status(150, lambda: (lambda d: d if d and d["status"] == "delivered" else None)(
+        delivery(event["id"], **mine)), "the reclaimed delivery to be delivered")
+    print(f"  recovered: status={final['status']} attempts={final['attempt_count']}")
 
-        attempts = call("GET", f"{API}/deliveries/{final['id']}/attempts")[1]
-        lease_expired = [a for a in attempts if a["outcome"] == "lease_expired"]
-        print(f"  attempt history: {[(a['attempt'], a['outcome']) for a in attempts]}")
-        assert lease_expired, "the crashed attempt must appear as lease_expired"
-        assert final["attempt_count"] >= 2, "reclaim must consume a further attempt"
-    finally:
-        stop_worker(worker)
+    attempts = call("GET", f"{API}/deliveries/{final['id']}/attempts")[1]
+    print(f"  attempt history: {[(a['attempt'], a['outcome']) for a in attempts]}")
+    if not [a for a in attempts if a["outcome"] == "lease_expired"]:
+        raise AssertionError("the crashed attempt must appear as lease_expired")
+    if final["attempt_count"] < 2:
+        raise AssertionError("reclaim must consume a further attempt")
 
 
 def demo_backlog():
     """Events accepted while the worker is down must drain once it is back."""
     call("GET", f"{RECEIVER}/_reset")
     endpoint = register("good")
+    mine = dict(endpoint_id=endpoint["id"])
 
     events = [ingest("order.shipped", {"n": i})["id"] for i in range(5)]
-    pending = wait_status(20, lambda: (lambda d: d if d["status"] == "pending" else None)(
-        delivery(events[-1])), "events to be pending").get("status")
+    pending = wait_status(20, lambda: (lambda d: d if d and d["status"] == "pending" else None)(
+        delivery(events[-1], **mine)), "events to be pending").get("status")
     print(f"  ingested 5 events with no worker running; last is {pending}")
 
     worker = start_worker()
     try:
-        wait_status(90, lambda: all(delivery(e)["status"] == "delivered" for e in events),
-                    "the backlog to drain")
+        wait_status(120, lambda: all(
+            (lambda d: d and d["status"] == "delivered")(delivery(e, **mine)) for e in events),
+            "the backlog to drain")
         print("  backlog drained")
     finally:
         stop_worker(worker)
@@ -173,13 +251,14 @@ def demo_backlog():
 def demo_dead_and_replay():
     """A graveyard endpoint goes dead, then an operator replays it after it is fixed."""
     call("GET", f"{RECEIVER}/_reset")
-    register("graveyard")
+    endpoint = register("graveyard")
+    mine = dict(endpoint_id=endpoint["id"])
 
     worker = start_worker()
     try:
         event = ingest("invoice.paid", {"scenario": "replay"})
-        dead = wait_status(180, lambda: (lambda d: d if d["status"] == "dead" else None)(
-            delivery(event["id"])), "the delivery to reach dead")
+        dead = wait_status(240, lambda: (lambda d: d if d and d["status"] == "dead" else None)(
+            delivery(event["id"], **mine)), "the delivery to reach dead")
         print(f"  reached dead after {dead['attempt_count']} attempts")
 
         attempts = call("GET", f"{API}/deliveries/{dead['id']}/attempts")[1]
@@ -238,6 +317,8 @@ def main():
     for name in names:
         print(f"\n== {name}")
         try:
+            reset_stack()
+            require_up()
             SCENARIOS[name]()
             print("   PASS")
         except (AssertionError, SystemExit) as e:
