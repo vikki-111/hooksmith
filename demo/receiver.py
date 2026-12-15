@@ -160,8 +160,11 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     port = int(os.environ.get("HOOKSMITH_DEMO_PORT", "9000"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    sys.stdout.write(f"[receiver] listening on 127.0.0.1:{port}\n")
+    # Bind all interfaces by default: inside a container, 127.0.0.1 is unreachable from the
+    # worker and from the published port. HOOKSMITH_DEMO_BIND narrows it when desired.
+    bind = os.environ.get("HOOKSMITH_DEMO_BIND", "0.0.0.0")
+    server = ThreadingHTTPServer((bind, port), Handler)
+    sys.stdout.write(f"[receiver] listening on {bind}:{port}\n")
     sys.stdout.flush()
     try:
         server.serve_forever()
