@@ -1,0 +1,13 @@
+stamp=20261216T053323Z
+git_commit=9be1ad28952750ba40424405197e4caa37dde561
+git_dirty=2
+cpu=AMD Ryzen 5 5600H with Radeon Graphics
+cpus=12
+mem_total=16061181952
+kernel=7.3.8-zen1-1-zen
+batch_events=120
+api_image=ghcr.io/vikki-111/hooksmith-api:loadtest
+worker_image=ghcr.io/vikki-111/hooksmith-worker:loadtest
+worker_env=HOOKSMITH_DB_PASSWORD=<redacted> HOOKSMITH_DB_URL=jdbc:postgresql://postgres:5432/hooksmith HOOKSMITH_DB_USER=hooksmith HOOKSMITH_LEASE_MS=20000 HOOKSMITH_PER_ENDPOINT_LIMIT=2 HOOKSMITH_RECLAIM_MS=5000 HOOKSMITH_SECRET_KEY=<redacted> HOOKSMITH_WORKER_POOL=8 
+api_image_created=2026-12-15T23:19:44.993783068+05:30
+worker_image_created=2026-12-15T23:19:46.539181518+05:30

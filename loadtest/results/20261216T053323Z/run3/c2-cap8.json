@@ -1,0 +1,58 @@
+{
+  "tag": "lt.c2.r3",
+  "mode": "batch",
+  "bad_mark": "/hang",
+  "measurement": {
+    "events": 120,
+    "window_start_epoch": 1797401553.506,
+    "valid": true,
+    "invalid_reasons": [],
+    "good": {
+      "total": 360,
+      "delivered": 360,
+      "dead": 0,
+      "unfinished": 0,
+      "drain_seconds_after_last_accept": 98.112,
+      "deliveries_per_second": 3.67,
+      "good_done_at_30s": 110,
+      "good_done_at_60s": 219,
+      "good_done_at_90s": 328,
+      "attempt_duration_ms": {
+        "count": 360,
+        "p50": 3.0,
+        "p95": 4.0,
+        "p99": 5.0,
+        "max": 6.0,
+        "mean": 2.8
+      },
+      "queue_wait_ms_before_first_attempt": {
+        "count": 360,
+        "p50": 49223.578,
+        "p95": 93575.898,
+        "p99": 97100.173,
+        "max": 98109.275,
+        "mean": 48964.0
+      },
+      "max_concurrent_attempts": 4
+    },
+    "bad": {
+      "total": 120,
+      "delivered": 114,
+      "dead": 0,
+      "unfinished": 6,
+      "attempt_duration_ms": {
+        "count": 115,
+        "p50": 5003.0,
+        "p95": 5003.0,
+        "p99": 5004.0,
+        "max": 5005.0,
+        "mean": 5002.7
+      },
+      "max_concurrent_attempts": 8,
+      "errors": {
+        "none": 115
+      }
+    }
+  },
+  "worker_cap": 8
+}

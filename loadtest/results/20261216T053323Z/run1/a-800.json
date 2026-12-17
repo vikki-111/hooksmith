@@ -1,0 +1,20 @@
+{
+  "tag": "lt.a.r1.r800",
+  "mode": "ingest",
+  "bad_mark": null,
+  "measurement": {
+    "events": 24000,
+    "deliveries": 72000,
+    "fanout_per_event": 3.0,
+    "api": {
+      "http_reqs": 24000,
+      "run_seconds": 30.003,
+      "achieved_rps": 799.93,
+      "post_events_p50_ms": 3.6016795000000004,
+      "post_events_p95_ms": 4.2921551000000004,
+      "post_events_p99_ms": 4.633587719999999,
+      "failed_rate": 0,
+      "dropped_iterations": 0
+    }
+  }
+}

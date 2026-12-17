@@ -1,0 +1,6 @@
+# Raw k6 summaries and per-sample JSONL are large and regenerable; the report, the
+# measurement JSON, and environment.txt are the evidence worth committing.
+results/*/run*/a-*-k6.json
+results/*/run*/*-k6.json
+results/*/run*/c2-*-samples.jsonl
+results/*/k6.log

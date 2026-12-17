@@ -1,0 +1,47 @@
+stamp=20261216T053323Z
+git_commit=9be1ad28952750ba40424405197e4caa37dde561
+git_dirty=2
+cpu=AMD Ryzen 5 5600H with Radeon Graphics
+cpus=12
+mem_total=16061181952
+kernel=7.3.8-zen1-1-zen
+batch_events=120
+api_image=ghcr.io/vikki-111/hooksmith-api:loadtest
+worker_image=ghcr.io/vikki-111/hooksmith-worker:loadtest
+worker_env=HOOKSMITH_DB_PASSWORD=<redacted> HOOKSMITH_DB_URL=jdbc:postgresql://postgres:5432/hooksmith HOOKSMITH_DB_USER=hooksmith HOOKSMITH_LEASE_MS=20000 HOOKSMITH_PER_ENDPOINT_LIMIT=2 HOOKSMITH_RECLAIM_MS=5000 HOOKSMITH_SECRET_KEY=<redacted> HOOKSMITH_WORKER_POOL=8 
+api_image_created=2026-12-15T23:19:44.993783068+05:30
+worker_image_created=2026-12-15T23:19:46.539181518+05:30
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e RATE=25 -e DURATION=30s -e RUN_TAG=lt.a.r1.r25 -e SUMMARY_PATH=/out/a-25-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e RATE=50 -e DURATION=30s -e RUN_TAG=lt.a.r1.r50 -e SUMMARY_PATH=/out/a-50-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e RATE=100 -e DURATION=30s -e RUN_TAG=lt.a.r1.r100 -e SUMMARY_PATH=/out/a-100-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e RATE=200 -e DURATION=30s -e RUN_TAG=lt.a.r1.r200 -e SUMMARY_PATH=/out/a-200-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e RATE=400 -e DURATION=30s -e RUN_TAG=lt.a.r1.r400 -e SUMMARY_PATH=/out/a-400-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e RATE=800 -e DURATION=30s -e RUN_TAG=lt.a.r1.r800 -e SUMMARY_PATH=/out/a-800-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.b.r1 -e SUMMARY_PATH=/out/b-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.b4.r1 -e SUMMARY_PATH=/out/b4-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.c1.r1 -e SUMMARY_PATH=/out/c1-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.c2.r1 -e SUMMARY_PATH=/out/c2-cap2-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run1:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.c2.r1 -e SUMMARY_PATH=/out/c2-cap8-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e RATE=25 -e DURATION=30s -e RUN_TAG=lt.a.r2.r25 -e SUMMARY_PATH=/out/a-25-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e RATE=50 -e DURATION=30s -e RUN_TAG=lt.a.r2.r50 -e SUMMARY_PATH=/out/a-50-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e RATE=100 -e DURATION=30s -e RUN_TAG=lt.a.r2.r100 -e SUMMARY_PATH=/out/a-100-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e RATE=200 -e DURATION=30s -e RUN_TAG=lt.a.r2.r200 -e SUMMARY_PATH=/out/a-200-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e RATE=400 -e DURATION=30s -e RUN_TAG=lt.a.r2.r400 -e SUMMARY_PATH=/out/a-400-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e RATE=800 -e DURATION=30s -e RUN_TAG=lt.a.r2.r800 -e SUMMARY_PATH=/out/a-800-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.b.r2 -e SUMMARY_PATH=/out/b-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.b4.r2 -e SUMMARY_PATH=/out/b4-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.c1.r2 -e SUMMARY_PATH=/out/c1-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.c2.r2 -e SUMMARY_PATH=/out/c2-cap2-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run2:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.c2.r2 -e SUMMARY_PATH=/out/c2-cap8-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e RATE=25 -e DURATION=30s -e RUN_TAG=lt.a.r3.r25 -e SUMMARY_PATH=/out/a-25-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e RATE=50 -e DURATION=30s -e RUN_TAG=lt.a.r3.r50 -e SUMMARY_PATH=/out/a-50-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e RATE=100 -e DURATION=30s -e RUN_TAG=lt.a.r3.r100 -e SUMMARY_PATH=/out/a-100-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e RATE=200 -e DURATION=30s -e RUN_TAG=lt.a.r3.r200 -e SUMMARY_PATH=/out/a-200-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e RATE=400 -e DURATION=30s -e RUN_TAG=lt.a.r3.r400 -e SUMMARY_PATH=/out/a-400-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e RATE=800 -e DURATION=30s -e RUN_TAG=lt.a.r3.r800 -e SUMMARY_PATH=/out/a-800-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/ingest.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.b.r3 -e SUMMARY_PATH=/out/b-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.b4.r3 -e SUMMARY_PATH=/out/b4-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.c1.r3 -e SUMMARY_PATH=/out/c1-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.c2.r3 -e SUMMARY_PATH=/out/c2-cap2-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.c2.r3 -e SUMMARY_PATH=/out/c2-cap8-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js
+docker run --rm --network host -v "$PWD/loadtest:/lt:ro" -v "$PWD/loadtest/results/20261216T053323Z/run3:/out" -e COUNT=120 -e VUS=8 -e RUN_TAG=lt.c2.r3 -e SUMMARY_PATH=/out/c2-cap2-k6.json grafana/k6:2.4.0 run --quiet /lt/k6/batch.js

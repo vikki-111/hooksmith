@@ -1,0 +1,41 @@
+{
+  "tag": "lt.b.r2",
+  "mode": "batch",
+  "bad_mark": null,
+  "measurement": {
+    "events": 120,
+    "window_start_epoch": 1797400109.769,
+    "valid": true,
+    "invalid_reasons": [],
+    "good": {
+      "total": 360,
+      "delivered": 360,
+      "dead": 0,
+      "unfinished": 0,
+      "drain_seconds_after_last_accept": 30.013,
+      "deliveries_per_second": 11.99,
+      "good_done_at_30s": 354,
+      "good_done_at_60s": 360,
+      "good_done_at_90s": 360,
+      "attempt_duration_ms": {
+        "count": 360,
+        "p50": 3.0,
+        "p95": 5.0,
+        "p99": 5.0,
+        "max": 6.0,
+        "mean": 3.4
+      },
+      "queue_wait_ms_before_first_attempt": {
+        "count": 360,
+        "p50": 14854.873,
+        "p95": 28487.44,
+        "p99": 30007.132,
+        "max": 30009.471,
+        "mean": 15096.1
+      },
+      "max_concurrent_attempts": 6
+    },
+    "bad": null
+  },
+  "worker_cap": 2
+}

@@ -1,0 +1,58 @@
+{
+  "tag": "lt.c1.r3",
+  "mode": "batch",
+  "bad_mark": "/dead",
+  "measurement": {
+    "events": 120,
+    "window_start_epoch": 1797400888.972,
+    "valid": true,
+    "invalid_reasons": [],
+    "good": {
+      "total": 360,
+      "delivered": 360,
+      "dead": 0,
+      "unfinished": 0,
+      "drain_seconds_after_last_accept": 30.193,
+      "deliveries_per_second": 11.92,
+      "good_done_at_30s": 354,
+      "good_done_at_60s": 360,
+      "good_done_at_90s": 360,
+      "attempt_duration_ms": {
+        "count": 360,
+        "p50": 3.0,
+        "p95": 5.0,
+        "p99": 13.0,
+        "max": 15.0,
+        "mean": 3.6
+      },
+      "queue_wait_ms_before_first_attempt": {
+        "count": 360,
+        "p50": 15007.482,
+        "p95": 28670.471,
+        "p99": 30186.783,
+        "max": 30187.568,
+        "mean": 15263.4
+      },
+      "max_concurrent_attempts": 6
+    },
+    "bad": {
+      "total": 120,
+      "delivered": 0,
+      "dead": 0,
+      "unfinished": 120,
+      "attempt_duration_ms": {
+        "count": 124,
+        "p50": 2.0,
+        "p95": 3.0,
+        "p99": 7.0,
+        "max": 13.0,
+        "mean": 2.2
+      },
+      "max_concurrent_attempts": 2,
+      "errors": {
+        "ConnectException: null": 124
+      }
+    }
+  },
+  "worker_cap": 2
+}

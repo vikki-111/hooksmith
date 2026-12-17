@@ -163,3 +163,33 @@ Teardown checklist:
 3. terminate the instance (EBS goes with it)
 4. release the Elastic IP
 5. delete the S3 bucket only if the backups are archived elsewhere
+
+## Load testing on the box
+
+`loadtest/` runs unchanged on the instance: it is containerized, reads `.env` for the DB
+password, and needs the same host tools provision.sh already installs (`psql`, `curl`, `jq`).
+
+Rates are overridable, so the 2 GB box can run a ladder it survives rather than one sized for a
+desktop:
+
+```bash
+cd /opt/hooksmith
+sudo LOADTEST_RATES="10 20 40 80" LOADTEST_DURATION=20s ./loadtest/run.sh --no-stack
+```
+
+Notes for a box run:
+
+- Use `--no-stack`: the deployed stack is already up, and recreating it mid-suite would restart
+  the worker under measurement.
+- Expect **lower** numbers than the workstation report: 2 vCPU vs 12 threads, and the api,
+  worker, Postgres, and receivers all share 2 GB. The heap caps are 512m/384m; if
+  `mem_used_percent` climbs, the worker is the first thing to squeeze.
+- The suite recreates the worker to flip `HOOKSMITH_PER_ENDPOINT_LIMIT` for the C2 control and
+  restores it to 2 at the end. Do not run it while customers depend on delivery.
+- The C2 scenario takes ~5 minutes per run (289 s drain at cap 2); use `--only=b` for a quick
+  delivery-rate check without the hang scenarios.
+- Quote box numbers separately from workstation numbers; the report's `environment.txt` records
+  which machine produced them.
+
+The committed workstation report (`loadtest/results/`) is evidence for the *worker design*, not
+a capacity claim for `t4g.small`. A t4g number needs its own run and its own report.

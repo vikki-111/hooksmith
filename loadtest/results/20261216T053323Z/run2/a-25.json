@@ -1,0 +1,20 @@
+{
+  "tag": "lt.a.r2.r25",
+  "mode": "ingest",
+  "bad_mark": null,
+  "measurement": {
+    "events": 751,
+    "deliveries": 2253,
+    "fanout_per_event": 3.0,
+    "api": {
+      "http_reqs": 751,
+      "run_seconds": 30.006,
+      "achieved_rps": 25.03,
+      "post_events_p50_ms": 4.675648,
+      "post_events_p95_ms": 5.179963000000001,
+      "post_events_p99_ms": 5.657012,
+      "failed_rate": 0,
+      "dropped_iterations": 0
+    }
+  }
+}
